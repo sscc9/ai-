@@ -52,13 +52,6 @@ export enum GamePhase {
     GAME_REVIEW = 'GAME_REVIEW' // Post-game chat
 }
 
-// TTS Screen State
-export interface TTSState {
-    text: string;
-    voiceId: string;
-    speed: number;
-}
-
 export const PHASE_LABELS: Record<GamePhase, string> = {
     [GamePhase.SETUP]: '游戏设置',
     [GamePhase.NIGHT_START]: '入夜',

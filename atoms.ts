@@ -5,7 +5,7 @@ import {
     GameConfig, GamePhase, Player, GameLog, GameSnapshot, GodState,
     PRESETS, DEFAULT_ROLE_PROMPTS, DEFAULT_PHASE_PROMPTS, TimelineEvent,
     TTSPreset, ActorProfile, GameArchive, LLMPreset, GlobalApiConfig, Role, PlayerStatus, ROLE_INFO,
-    Perspective, LLMProviderConfig, EdgeVoice, TTSState
+    Perspective, LLMProviderConfig, EdgeVoice
 } from './types';
 
 // Define IndexedDB storage adapter
@@ -23,7 +23,7 @@ const idbStorage = {
 };
 
 // --- State Atoms ---
-export const appScreenAtom = atom<'HOME' | 'GAME' | 'SETTINGS' | 'HISTORY' | 'TTS'>('HOME');
+export const appScreenAtom = atom<'HOME' | 'GAME' | 'SETTINGS' | 'HISTORY'>('HOME');
 
 export const gameConfigAtom = atom<GameConfig>({
     playerCount: 9,
@@ -117,13 +117,6 @@ export const logsAtom = atom<GameLog[]>([]);
 export const gameHistoryAtom = atom<GameSnapshot[]>([]);
 export const speakingQueueAtom = atom<number[]>([]);
 export const currentSpeakerIdAtom = atom<number | null>(null) as PrimitiveAtom<number | null>;
-
-// --- TTS Atoms ---
-export const ttsStateAtom = atomWithStorage<TTSState>('werewolf-ttsState', {
-    text: '',
-    voiceId: 'zh-CN-XiaoxiaoNeural',
-    speed: 1.0
-});
 
 // --- Custom Prompts Atoms ---
 export const enabledCustomPromptsAtom = atomWithStorage<boolean>('werewolf-enabledCustomPrompts', false);

@@ -10,7 +10,6 @@ import SettingsView from './components/SettingsView';
 import HistoryView from './components/HistoryView';
 import ScreenControls from './components/ScreenControls';
 import StateHydrator from './components/StateHydrator';
-import TTSView from './components/TTSView';
 import BgmController from './components/BgmController';
 
 
@@ -31,8 +30,6 @@ const App = () => {
                 return <SettingsView />;
             case 'HISTORY':
                 return <HistoryView />;
-            case 'TTS':
-                return <TTSView />;
             default:
                 return <HomeView />;
         }

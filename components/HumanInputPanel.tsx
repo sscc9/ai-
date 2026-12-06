@@ -15,6 +15,7 @@ import {
     selectedTargetIdAtom
 } from '../store';
 import { PlayerStatus, Role, GamePhase } from '../types';
+import { GlassButton } from '@/components/liquid-glass';
 
 interface HumanInputPanelProps {
     className?: string;
@@ -272,15 +273,20 @@ const HumanInputPanel: React.FC<HumanInputPanelProps> = ({ className }) => {
                             </span>
                         )}
                     </div>
-                    <button
+                    <GlassButton
+                        size="sm"
+                        material="tinted"
                         onClick={() => setIsCollapsed(false)}
-                        className="flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-xs font-bold transition-all shadow-md active:scale-95 shrink-0"
+                        className="bg-indigo-600 text-white shrink-0"
+                        iconPosition="end"
+                        icon={
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                            </svg>
+                        }
                     >
-                        <span>展开面板行动</span>
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                        </svg>
-                    </button>
+                        展开面板行动
+                    </GlassButton>
                 </div>
             </div>
 
@@ -317,66 +323,69 @@ const HumanInputPanel: React.FC<HumanInputPanelProps> = ({ className }) => {
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                             {!isVoting && !isChoosingCampaign && !isChoosingDirection && !isMobile && (
-                                <button
+                                <GlassButton
+                                    size="sm"
+                                    material={isListening ? "tinted" : "clear"}
+                                    tint={isDay ? 0.42 : 0.30}
+                                    style={!isListening ? ({ '--glass-tint': isDay ? '#ffffff' : '#475569' } as React.CSSProperties) : undefined}
                                     onClick={toggleListening}
-                                    className={clsx(
-                                        "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-300",
-                                        isListening 
-                                            ? "bg-red-500 text-white animate-pulse" 
-                                            : (isDay ? "bg-slate-100 text-slate-600 hover:bg-slate-200" : "bg-slate-800 text-slate-300 hover:bg-slate-700")
-                                    )}
+                                    className={isListening ? "bg-red-500 text-white" : ""}
                                 >
                                     {isListening ? "正在聆听..." : "🎤 语音转文字"}
-                                </button>
+                                </GlassButton>
                             )}
-                            <button
+                            <GlassButton
+                                size="sm"
+                                material="clear"
+                                tint={isDay ? 0.42 : 0.30}
+                                style={{ '--glass-tint': isDay ? '#ffffff' : '#475569' } as React.CSSProperties}
                                 onClick={() => setIsCollapsed(true)}
-                                className={clsx(
-                                    "flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-300",
-                                    isDay ? "bg-slate-100 text-slate-600 hover:bg-slate-200" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                                )}
                                 title="收起发言面板"
                             >
-                                <span>收起 ▽</span>
-                            </button>
+                                收起 ▽
+                            </GlassButton>
                         </div>
                     </div>
 
                     {/* Content Area */}
                     {isChoosingCampaign ? (
                         <div className="flex gap-3 justify-end py-1">
-                            <button
+                            <GlassButton
+                                size="md"
+                                material="clear"
+                                tint={isDay ? 0.42 : 0.30}
+                                style={{ '--glass-tint': isDay ? '#ffffff' : '#475569' } as React.CSSProperties}
                                 onClick={() => handleChooseCampaign(false)}
-                                className={clsx(
-                                    "px-4 py-2 rounded-xl text-xs font-bold transition-all active:scale-[0.97]",
-                                    isDay
-                                        ? "bg-slate-100 hover:bg-slate-200 text-slate-700"
-                                        : "bg-slate-800 hover:bg-slate-700 text-slate-200"
-                                )}
                             >
                                 留在警下
-                            </button>
-                            <button
+                            </GlassButton>
+                            <GlassButton
+                                size="md"
+                                material="tinted"
                                 onClick={() => handleChooseCampaign(true)}
-                                className="px-4 py-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white rounded-xl font-bold text-xs shadow-md transition-all active:scale-[0.97]"
+                                className="bg-amber-500 text-white"
                             >
                                 上警竞选警长
-                            </button>
+                            </GlassButton>
                         </div>
                     ) : isChoosingDirection ? (
                         <div className="flex gap-3 justify-end py-1">
-                            <button
+                            <GlassButton
+                                size="md"
+                                material="tinted"
                                 onClick={() => handleChooseDirection("LEFT")}
-                                className="px-4 py-2 bg-gradient-to-r from-indigo-500 to-blue-500 hover:from-indigo-600 hover:to-blue-600 text-white rounded-xl font-bold text-xs shadow-md transition-all active:scale-[0.97]"
+                                className="bg-indigo-600 text-white"
                             >
                                 从左边开始 (顺时针)
-                            </button>
-                            <button
+                            </GlassButton>
+                            <GlassButton
+                                size="md"
+                                material="tinted"
                                 onClick={() => handleChooseDirection("RIGHT")}
-                                className="px-4 py-2 bg-gradient-to-r from-indigo-500 to-blue-500 hover:from-indigo-600 hover:to-blue-600 text-white rounded-xl font-bold text-xs shadow-md transition-all active:scale-[0.97]"
+                                className="bg-indigo-600 text-white"
                             >
                                 从右边开始 (逆时针)
-                            </button>
+                            </GlassButton>
                         </div>
                     ) : (
                         <div className="flex flex-col gap-2">
@@ -486,28 +495,24 @@ const HumanInputPanel: React.FC<HumanInputPanelProps> = ({ className }) => {
                                             </div>
                                         )}
                                         {isCandidateSpeaking && (
-                                            <button
+                                            <GlassButton
+                                                size="md"
+                                                material="tinted"
                                                 onClick={handleQuitCampaign}
-                                                className={clsx(
-                                                    "px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-[0.97]",
-                                                    isDay
-                                                        ? "bg-red-55 hover:bg-red-100 text-red-700 border-red-200"
-                                                        : "bg-red-950/20 hover:bg-red-950/40 text-red-400 border-red-900/30"
-                                                )}
+                                                className="bg-red-500 text-white"
                                             >
                                                 退水
-                                            </button>
+                                            </GlassButton>
                                         )}
-                                        <button
+                                        <GlassButton
+                                            size="md"
+                                            material="tinted"
                                             onClick={handleSubmit}
                                             disabled={needsTarget && targetId !== null && !targetCandidates.some(p => p.id === targetId) && !(phase === GamePhase.WITCH_ACTION && targetId === 0)}
-                                            className={clsx(
-                                                "px-4 py-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-xl font-bold text-xs shadow-sm transition-all active:scale-[0.97] cursor-pointer",
-                                                "disabled:from-slate-400 disabled:to-slate-400 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
-                                            )}
+                                            className="bg-indigo-600 text-white"
                                         >
                                             确认行动
-                                        </button>
+                                        </GlassButton>
                                     </div>
                                 </div>
                             </div>

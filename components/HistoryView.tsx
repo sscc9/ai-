@@ -14,6 +14,7 @@ import {
 } from '../store';
 import { Role, ROLE_INFO, TTSPreset } from '../types';
 import { AudioService, PrefetchResult } from '../audio';
+import { GlassButton } from '@/components/liquid-glass';
 
 const HistoryView = () => {
     const setScreen = useSetAtom(appScreenAtom);
@@ -169,20 +170,35 @@ const HistoryView = () => {
 
     return (
         <div className="h-full w-full bg-[#f8fafc] flex flex-col relative overflow-hidden font-sans">
-            <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-                <div className="absolute top-[-10%] left-[20%] w-[600px] h-[600px] bg-indigo-100/50 rounded-full blur-[100px] mix-blend-multiply"></div>
-                <div className="absolute bottom-[10%] right-[-10%] w-[600px] h-[600px] bg-blue-100/50 rounded-full blur-[100px] mix-blend-multiply"></div>
-            </div>
+            <div
+                className="absolute inset-0 overflow-hidden pointer-events-none z-0"
+                style={{
+                    background:
+                        'radial-gradient(620px circle at 22% 10%, rgba(165, 180, 252, 0.35), transparent 65%), radial-gradient(640px circle at 88% 85%, rgba(147, 197, 253, 0.38), transparent 65%)',
+                }}
+            />
 
             <div className={clsx(
-                "flex items-center h-16 bg-white/70 backdrop-blur-md border-b border-slate-200 sticky top-0 z-20 shadow-sm",
-                isPortrait ? "px-8" : "px-6"
+                "grid grid-cols-[1fr_auto_1fr] items-center h-16 bg-white/70 backdrop-blur-md border-b border-slate-200 sticky top-0 z-20 shadow-sm",
+                isPortrait ? "px-8" : "px-4 sm:px-6"
             )}>
-                <button onClick={() => setScreen('HOME')} className="flex items-center text-indigo-600 font-bold hover:text-indigo-700 transition-colors">
-                    <svg className="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" /></svg>
-                    主页
-                </button>
-                <div className="absolute left-1/2 transform -translate-x-1/2 text-lg font-black text-slate-800 tracking-tight">历史对局</div>
+                <div className="justify-self-start">
+                    <GlassButton
+                        size="sm"
+                        material="clear"
+                        onClick={() => setScreen('HOME')}
+                        iconPosition="start"
+                        icon={
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
+                            </svg>
+                        }
+                    >
+                        主页
+                    </GlassButton>
+                </div>
+                <div className="text-center text-lg font-black text-slate-800 tracking-tight">历史对局</div>
+                <div />
             </div>
 
             <div className={clsx(
@@ -264,56 +280,62 @@ const HistoryView = () => {
                                             </span>
 
                                             {isDownloading ? (
-                                                <div className="flex items-center gap-1 bg-indigo-50 rounded-lg px-2 py-1.5 text-[10px] text-indigo-600 font-bold border border-indigo-100 shadow-sm">
+                                                <div className="flex items-center gap-1 bg-indigo-50 rounded-full px-3 py-1.5 text-[10px] text-indigo-600 font-bold border border-indigo-100 shadow-sm">
                                                     <div className="w-2.5 h-2.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
                                                     {downloadProgress[game.id]}%
                                                     <span className="ml-1 text-[9px] opacity-70 truncate max-w-[80px]">{generatingStatus}</span>
                                                 </div>
                                             ) : (
-                                                <button
+                                                <GlassButton
+                                                    size="sm"
+                                                    material={isComplete || hasPartial ? "tinted" : "clear"}
                                                     onClick={(e) => handleDownloadAudio(game.id, e)}
                                                     className={clsx(
-                                                        "px-2 py-1.5 rounded-lg transition-all flex items-center gap-1 border text-[10px] font-bold shadow-sm whitespace-nowrap",
-                                                        isComplete ? "text-emerald-600 border-emerald-200 bg-emerald-50 hover:bg-emerald-100" :
-                                                            hasPartial ? "text-orange-600 border-orange-200 bg-orange-50 hover:bg-orange-100" :
-                                                                "text-slate-600 border-slate-200 bg-white hover:bg-slate-50"
+                                                        isComplete ? "bg-emerald-500 text-white" :
+                                                            hasPartial ? "bg-orange-500 text-white" : ""
                                                     )}
+                                                    iconPosition="start"
+                                                    icon={
+                                                        isComplete ? (
+                                                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                                                            </svg>
+                                                        ) : hasPartial ? (
+                                                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                            </svg>
+                                                        ) : (
+                                                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                                            </svg>
+                                                        )
+                                                    }
                                                 >
-                                                    {isComplete ? (
-                                                        <>
-                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
-                                                            <span>已生成</span>
-                                                        </>
-                                                    ) : hasPartial ? (
-                                                        <>
-                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-                                                            <span>补全 {coverage}%</span>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
-                                                            <span>生成语音</span>
-                                                        </>
-                                                    )}
-                                                </button>
+                                                    {isComplete ? "已生成" : hasPartial ? `补全 ${coverage}%` : "生成语音"}
+                                                </GlassButton>
                                             )}
 
                                             {!isDownloading && (
-                                                <button
+                                                <GlassButton
+                                                    size="sm"
+                                                    material={deleteConfirmId === game.id ? "tinted" : "clear"}
                                                     onClick={(e) => handleDelete(game.id, e)}
+                                                    aria-label={deleteConfirmId === game.id ? "确认删除" : "删除记录"}
                                                     className={clsx(
-                                                        "w-12 py-1.5 flex items-center justify-center rounded-lg transition-all",
                                                         deleteConfirmId === game.id
-                                                            ? "bg-red-50 text-red-600 text-[10px] font-bold"
-                                                            : "text-slate-300 hover:text-red-500 hover:bg-slate-50"
+                                                            ? "bg-red-500 text-white"
+                                                            : "w-8 !px-0"
                                                     )}
+                                                    icon={
+                                                        deleteConfirmId === game.id ? undefined : (
+                                                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                        )
+                                                    }
                                                 >
-                                                    {deleteConfirmId === game.id ? (
-                                                        "确认?"
-                                                    ) : (
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                                                    )}
-                                                </button>
+                                                    {deleteConfirmId === game.id ? "确认?" : undefined}
+                                                </GlassButton>
                                             )}
                                         </div>
                                     </div>
