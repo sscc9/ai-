@@ -288,32 +288,34 @@ void main() {
 
     float inset = max(0.0, -dPx);
 
-    // --- 1. Glisse / iOS 26 Quarter-Circle Bezel Refraction + Acoustic Liquid Breathing ---
+    // --- 1. Glisse / iOS 26 Quarter-Circle Bezel Refraction + Calm Deep Breathing ---
     // x = 0 at outer edge (infinite slope!), x = 1 at inner end of bezel (calm clear center)
     float x = clamp(inset / u_bezelDepth, 0.0, 1.0);
     float pullCurve = 1.0 - sqrt(max(0.0, (2.0 - x) * x));
 
-    // Acoustic breathing: lens magnifies & bends deeper in sync with speech energy
-    float breathWave = sin(u_time * 3.1) * 0.5 + 0.5;
-    float voicePulse = u_speaking * (0.28 * breathWave + 0.72 * u_energy);
-    float lensZoom = 1.06 + voicePulse * 0.11;
-    float refractAmt = 0.088 + voicePulse * 0.036;
+    // Calm ~4.5s inhale/exhale breathing cycle (eased sine so peaks & valleys linger naturally),
+    // gently deepened by viscous-smoothed voice energy without any rapid jitter
+    float rawBreath = sin(u_time * 1.40 - 1.5708) * 0.5 + 0.5;
+    float breathWave = rawBreath * rawBreath * (3.0 - 2.0 * rawBreath); // smoothstep ease-in-out breath
+    float voicePulse = u_speaking * (0.62 * breathWave + 0.38 * u_energy);
 
-    // Delicate acoustic liquid micro-ripple traveling through the glass body while speaking
-    float ripplePhase = inset * 0.34 - u_time * 5.6 + v_uv.y * 5.2;
-    float rippleStrength = u_speaking * (0.0022 + u_energy * 0.0068) * smoothstep(0.0, 4.0, inset);
-    vec2 acousticRipple = vec2(cos(ripplePhase), sin(ripplePhase)) * rippleStrength;
+    // Gentle, fluid lens inhale/exhale (no rapid ripple wiggle)
+    float lensZoom = 1.06 + voicePulse * 0.075;
+    float refractAmt = 0.088 + voicePulse * 0.026;
 
-    // Gentle convex lens zoom + steep inward wrap around the curved rim + acoustic wave
+    // Very slow, barely-perceptible liquid tide drift (like deep calm water, ~6s period)
+    float tidePhase = u_time * 1.05 + v_uv.y * 2.2;
+    vec2 calmTide = vec2(sin(tidePhase), cos(tidePhase * 0.85)) * (u_speaking * 0.0018 * breathWave) * smoothstep(0.0, 4.0, inset);
+
+    // Gentle convex lens zoom + steep inward wrap around the curved rim
     vec2 zoomedUv = 0.5 + (v_uv - 0.5) / lensZoom;
     vec2 pullVec = grad * pullCurve * refractAmt;
-    vec2 baseUv = zoomedUv - pullVec + acousticRipple;
+    vec2 baseUv = zoomedUv - pullVec + calmTide;
 
     // 7-tap smooth optical dispersion along the bezel pull + soft interior optical blur (vibrancy -> blur -> lens)
-    // Dispersion shimmers slightly brighter on spoken peaks
-    vec2 spread = pullVec * (0.24 + voicePulse * 0.11);
-    float frostRadius = mix(0.012, 0.024, smoothstep(0.0, 0.7, x)) * (1.0 - voicePulse * 0.18);
-    float frostLod = mix(0.85, 1.45, smoothstep(0.0, 0.7, x)) * (1.0 - voicePulse * 0.14);
+    vec2 spread = pullVec * (0.24 + voicePulse * 0.08);
+    float frostRadius = mix(0.012, 0.024, smoothstep(0.0, 0.7, x)) * (1.0 - voicePulse * 0.12);
+    float frostLod = mix(0.85, 1.45, smoothstep(0.0, 0.7, x)) * (1.0 - voicePulse * 0.10);
 
     vec3 glass;
     if (dot(spread, spread) > 0.000012) {
@@ -336,15 +338,15 @@ void main() {
     }
 
     // Apple vibrancy(): jewel-like saturation + gentle adaptive clarity lift for effortless legibility
-    glass = adjustSat(glass, 1.26 + voicePulse * 0.16);
+    glass = adjustSat(glass, 1.26 + voicePulse * 0.12);
     float bgLum = dot(glass, vec3(0.2126, 0.7152, 0.0722));
 
-    // Crystal-clear adaptive lift; champagne-gold luminance swells organically on spoken syllables
-    vec3 tintCol = mix(vec3(0.98, 0.99, 1.0), vec3(1.0, 0.90, 0.58), u_speaking * (0.65 + 0.35 * u_energy));
-    float tintAmt = 0.11 + 0.11 * (1.0 - bgLum) + voicePulse * 0.11;
-    glass = mix(glass, tintCol, clamp(tintAmt, 0.0, 0.38));
+    // Crystal-clear adaptive lift; warm champagne-gold glow inhales and exhales calmly
+    vec3 tintCol = mix(vec3(0.98, 0.99, 1.0), vec3(1.0, 0.91, 0.62), u_speaking * (0.55 + 0.45 * voicePulse));
+    float tintAmt = 0.11 + 0.11 * (1.0 - bgLum) + voicePulse * 0.09;
+    glass = mix(glass, tintCol, clamp(tintAmt, 0.0, 0.34));
 
-    // --- 2. Inner Bevel Depth Shading + Orbital Specular Sheen + Acoustic Caustic Wave ---
+    // --- 2. Inner Bevel Depth Shading + Slow Gliding Specular Sheen + Breathing Caustic ---
     float gradLen = length(grad);
     vec2 dir = gradLen > 0.008 ? grad / gradLen : vec2(0.0, -1.0);
     float edgeFade = clamp(gradLen * 1.4, 0.0, 1.0);
@@ -358,39 +360,38 @@ void main() {
     float innerBand = smoothstep(u_bezelDepth * 0.55, u_bezelDepth * 0.08, inset) * smoothstep(0.0, aa * 1.1, inset);
     glass *= 1.0 - innerBand * (up * 0.45 + left * 0.35 + right * 0.18 + down * 0.10) * 0.34;
 
-    // Orbital light direction when speaking: smoothly sweeps around the glass digit!
-    float orbitAngle = u_time * 1.65;
+    // Unhurried, luxurious orbital light glide (~13.5s full revolution = ~6.8s per half-symmetry sweep)
+    float orbitAngle = 0.7854 + u_time * 0.46;
     vec2 orbitDir = vec2(cos(orbitAngle), sin(orbitAngle));
     vec2 restLightAxis = normalize(vec2(1.0 - u_lightDir.x * 0.30, 1.0 - u_lightDir.y * 0.30));
     vec2 lightAxis = normalize(mix(restLightAxis, orbitDir, u_speaking));
 
-    // Delicate specular sheen on curved bevels (perturbed subtly by acoustic liquid wave)
-    vec3 N = normalize(vec3(grad * pullCurve * 1.25 + acousticRipple * 18.0, max(0.25, 1.0 - pullCurve * 0.72)));
-    vec3 L = normalize(vec3(-lightAxis.x * 0.82, -lightAxis.y * 0.82, 0.56));
+    // Delicate specular sheen on curved bevels
+    vec3 N = normalize(vec3(grad * pullCurve * 1.25, max(0.25, 1.0 - pullCurve * 0.72)));
+    vec3 L = normalize(vec3(-lightAxis.x * 0.80, -lightAxis.y * 0.80, 0.58));
     vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-    float bevelSpec = pow(max(dot(N, H), 0.0), 30.0) * (pullCurve + u_speaking * 0.18);
+    float bevelSpec = pow(max(dot(N, H), 0.0), 30.0) * (pullCurve + voicePulse * 0.14);
     float fresnel = pow(clamp(1.0 - N.z, 0.0, 1.0), 4.2);
 
-    vec3 specCol = mix(vec3(1.0), vec3(1.0, 0.94, 0.70), u_speaking);
-    glass += specCol * (bevelSpec * (0.65 + voicePulse * 0.45) + fresnel * (up * 0.5 + left * 0.5 + voicePulse * 0.35) * 0.28);
+    vec3 specCol = mix(vec3(1.0), vec3(1.0, 0.95, 0.76), u_speaking);
+    glass += specCol * (bevelSpec * (0.65 + voicePulse * 0.32) + fresnel * (up * 0.5 + left * 0.5 + voicePulse * 0.25) * 0.28);
 
-    // Acoustic caustic shimmer: rises gently inside the glass digit when speaking
-    float causticWave = smoothstep(0.0, 1.0, sin(v_uv.y * 6.0 + u_time * 3.8) * 0.5 + 0.5);
-    vec3 causticCol = mix(vec3(1.0, 0.96, 0.90), vec3(1.0, 0.82, 0.34), u_speaking);
-    glass += causticCol * (down * smoothstep(0.0, u_bezelDepth * 0.6, inset) * (1.0 - x * 0.6) * 0.10 + voicePulse * causticWave * (0.06 + 0.08 * pullCurve));
+    // Slow, serene caustic warmth gently rising and falling with the breath
+    float causticBreath = smoothstep(0.15, 0.95, v_uv.y) * (0.5 + 0.5 * sin(u_time * 1.40 - v_uv.y * 1.8));
+    vec3 causticCol = mix(vec3(1.0, 0.96, 0.90), vec3(1.0, 0.84, 0.40), u_speaking);
+    glass += causticCol * (down * smoothstep(0.0, u_bezelDepth * 0.6, inset) * (1.0 - x * 0.6) * 0.10 + voicePulse * causticBreath * 0.10);
 
-    // --- 3. Signature iOS 26 Diagonal-Vanishing / Orbital Bezel Rim Shine ---
-    // At rest: Top-Left & Bottom-Right glints; While speaking: orbits smoothly & flares with speech energy!
+    // --- 3. Signature iOS 26 Diagonal-Vanishing / Slow-Gliding Bezel Rim Shine ---
     float axisDot = dot(dir, lightAxis) * edgeFade;
-    float toLight = abs(axisDot) * (1.38 + voicePulse * 0.28);
-    float sideGain = (axisDot < 0.0 ? 0.94 : 0.68) * (1.0 + voicePulse * 0.28);
+    float toLight = abs(axisDot) * (1.38 + voicePulse * 0.22);
+    float sideGain = (axisDot < 0.0 ? 0.94 : 0.68) * (1.0 + voicePulse * 0.20);
 
-    float rimWidthSdf = max((1.30 + voicePulse * 0.42) * u_sdfPerCssPx, aa * 1.65) * sqrt(max(1.0, toLight));
+    float rimWidthSdf = max((1.30 + voicePulse * 0.32) * u_sdfPerCssPx, aa * 1.65) * sqrt(max(1.0, toLight));
     float along = inset / max(rimWidthSdf, 0.001);
     if (along < 1.0) {
         float rimCurve = (1.0 - pow(along, 1.5)) * smoothstep(0.0, aa * 0.45, inset);
         float shine = sideGain * pow(clamp(toLight, 0.0, 1.0), 1.45) * rimCurve;
-        glass = mix(glass, specCol, clamp(shine, 0.0, 0.98));
+        glass = mix(glass, specCol, clamp(shine, 0.0, 0.97));
     }
 
     vec3 col = clamp(glass, 0.0, 1.0);
@@ -573,14 +574,13 @@ class LiquidGlassDigitEngine {
         if (live >= 0) {
             target = live;
         } else {
-            // Organic syllabic speech cadence fallback when TTS is off or thinking
-            const phrase = Math.sin(timeSec * 2.1) * 0.5 + 0.5;
-            const syllable = Math.sin(timeSec * 7.4) * 0.35 + Math.sin(timeSec * 11.7 + 1.3) * 0.25 + 0.4;
-            const breath = Math.sin(timeSec * 0.85) > -0.65 ? 1.0 : 0.18;
-            target = Math.min(1, Math.max(0, (0.22 + 0.58 * phrase * syllable) * breath));
+            // Calm, slow multi-tide modulation (~4.5s & ~10s periods, zero rapid syllable jitter)
+            const slowWave = Math.sin(timeSec * 1.35) * 0.5 + 0.5;
+            const deepTide = Math.sin(timeSec * 0.62 + 0.9) * 0.35 + 0.65;
+            target = Math.min(1, Math.max(0, 0.15 + 0.65 * slowWave * deepTide));
         }
-        // Silky liquid-inertia smoothing (faster attack than release, just like audio meters & liquid optics)
-        const rate = target > this.smoothEnergy ? 14 : 6.5;
+        // Heavy viscous liquid damping: slow, graceful rise & even slower exhale (never twitchy)
+        const rate = target > this.smoothEnergy ? 3.2 : 1.8;
         this.smoothEnergy += (target - this.smoothEnergy) * Math.min(1, dt * rate);
         return this.smoothEnergy;
     }
@@ -613,10 +613,12 @@ class LiquidGlassDigitEngine {
         for (const view of this.views) {
             const targetSpeak = view.isSpeaking ? 1 : 0;
             const deltaSpeak = targetSpeak - view.speakBlend;
-            const transitioning = Math.abs(deltaSpeak) > 0.004;
+            const transitioning = Math.abs(deltaSpeak) > 0.003;
             if (transitioning) {
-                view.speakBlend += deltaSpeak * Math.min(1, dt * 8.5);
-                if (Math.abs(targetSpeak - view.speakBlend) <= 0.004) view.speakBlend = targetSpeak;
+                // Soft ~0.85s inhale when starting to speak, ~1.1s gentle exhale when finishing
+                const blendRate = targetSpeak > view.speakBlend ? 3.2 : 2.4;
+                view.speakBlend += deltaSpeak * Math.min(1, dt * blendRate);
+                if (Math.abs(targetSpeak - view.speakBlend) <= 0.003) view.speakBlend = targetSpeak;
             }
 
             const isAnimatingThisView = view.isSpeaking || transitioning;
