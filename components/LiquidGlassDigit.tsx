@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { AudioService } from '../audio';
 
 interface LiquidGlassDigitProps {
     text: string;
@@ -68,12 +67,6 @@ const MAX_SDF_DIST = 36.0;
  * Rasterizes a digit ("1".."12") and applies Minkowski SDF corner rounding so
  * sharp sans-serif corners on Android/Windows become plump Apple SF-Rounded
  * liquid terminals.
- *
- * RGBA8 layout:
- *  - R: rounded signed distance field (0.5 = edge, < 0.5 inside, > 0.5 outside)
- *  - G: smooth bevel gradient X (0.5 + 0.5 * gx, smoothly -> 0 on medial axis)
- *  - B: smooth bevel gradient Y (0.5 + 0.5 * gy, smoothly -> 0 on medial axis)
- *  - A: reserved (255)
  */
 function buildGlyphSdfData(text: string): Uint8Array {
     const size = SDF_SIZE;
@@ -87,8 +80,6 @@ function buildGlyphSdfData(text: string): Uint8Array {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Use weight 700 + Minkowski outward rounding so counters inside 6/8/9/0 stay open
-    // while every sharp 90-degree corner melts into a true circular liquid arc!
     const isTwoDigits = text.length > 1;
     const fontSize = isTwoDigits ? Math.round(size * 0.52) : Math.round(size * 0.71);
     ctx.font = `700 ${fontSize}px "SF Pro Rounded", "SF Pro Display", "Inter", system-ui, -apple-system, sans-serif`;
@@ -127,8 +118,6 @@ function buildGlyphSdfData(text: string): Uint8Array {
     edt2d(outside, size, size);
     edt2d(inside, size, size);
 
-    // Minkowski outward offset rounds every sharp convex corner into a circular arc;
-    // 2 light Gaussian passes soften inner concave joins (e.g. '4', '7', '2') like surface tension.
     const cornerRoundPx = isTwoDigits ? 2.6 : 3.8;
     const sdf = new Float32Array(n);
     const tmp = new Float32Array(n);
@@ -138,7 +127,6 @@ function buildGlyphSdfData(text: string): Uint8Array {
         sdf[i] = raw - cornerRoundPx;
     }
 
-    // Gentle contour fillet pass (rounds inner sharp V-corners without blurring overall proportions)
     for (let pass = 0; pass < 2; pass++) {
         for (let y = 0; y < size; y++) {
             const ym = Math.max(0, y - 1) * size;
@@ -156,7 +144,6 @@ function buildGlyphSdfData(text: string): Uint8Array {
         sdf.set(tmp);
     }
 
-    // Wider smoothing copy strictly for silky-smooth interior bevel normals (prevents medial-axis creases)
     const smoothSdf = new Float32Array(n);
     smoothSdf.set(sdf);
     for (let pass = 0; pass < 5; pass++) {
@@ -204,15 +191,6 @@ function buildGlyphSdfData(text: string): Uint8Array {
     return out;
 }
 
-// ---------------------------------------------------------------------------
-// Apple iOS 26 / Glisse Optical Bezel Shader
-// Ported from the exact optical equations in liquid-glass/engine.ts:
-//  1. Quarter-circle bezel bend: pull = bend * (1 - sqrt((2 - x) * x))
-//  2. Crystal-clear transparent interior (no milky fog) + 7-tap prism edge
-//  3. Diagonal-vanishing iOS rim shine: |dot(dir, lightAxis)| (bright on TL & BR,
-//     fading completely to 0 across TR & BL corners!)
-//  4. Inner bevel refraction shading + warm bottom caustic
-// ---------------------------------------------------------------------------
 const VERT_SRC = `#version 300 es
 precision highp float;
 const vec2 POS[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
@@ -234,9 +212,7 @@ uniform sampler2D u_photo;
 uniform sampler2D u_sdf;
 uniform vec2 u_photoCoverScale;
 uniform vec2 u_lightDir;
-uniform float u_speaking;       // 0.0 -> 1.0 smooth speaking blend
-uniform float u_energy;         // 0.0 -> 1.0 real-time TTS RMS or natural speech cadence
-uniform float u_time;           // elapsed seconds for orbital glint & acoustic liquid ripple
+uniform float u_speaking;
 uniform float u_sdfPerCssPx;
 uniform float u_bezelDepth;
 
@@ -246,8 +222,7 @@ vec3 samplePhoto(vec2 uv, float lod) {
     return textureLod(u_photo, puv, lod).rgb;
 }
 
-// Mirror-app inspired soft optical blur (equivalent to ~4-6dp backdrop blur before lens):
-// 9-tap circular Gaussian + mipmap softening separates the glass numeral cleanly from busy photo textures
+// Soft 9-tap circular Gaussian + mipmap softening separates the glass numeral cleanly from busy photo textures
 vec3 sampleFrostedPhoto(vec2 uv, float radius, float lod) {
     vec3 sum = samplePhoto(uv, lod) * 0.24;
     vec2 d1 = vec2(radius, 0.0);
@@ -268,14 +243,12 @@ vec3 adjustSat(vec3 c, float sat) {
 
 void main() {
     vec4 s = texture(u_sdf, v_uv);
-    float dPx = (s.r - 0.5) * ${MAX_SDF_DIST.toFixed(1)}; // < 0 inside glyph, > 0 outside
+    float dPx = (s.r - 0.5) * ${MAX_SDF_DIST.toFixed(1)};
     vec2 grad = s.gb * 2.0 - 1.0;
 
-    // Screen-space derivative AA: razor-sharp & smooth at both 44px mobile and 96px desktop
     float aa = max(fwidth(dPx), 0.75);
     float mask = smoothstep(aa * 0.82, -aa * 0.82, dPx);
 
-    // Subtle physical contact shadow beneath the clear glass digit
     vec4 sShadow = texture(u_sdf, v_uv - vec2(0.0, 0.018));
     float dShadowPx = (sShadow.r - 0.5) * ${MAX_SDF_DIST.toFixed(1)};
     float shadowAlpha = smoothstep(9.5 + aa, -1.5, dShadowPx) * 0.30 * (1.0 - mask);
@@ -288,38 +261,20 @@ void main() {
 
     float inset = max(0.0, -dPx);
 
-    // --- 1. Glisse / iOS 26 Quarter-Circle Bezel Refraction + Calm Deep Breathing ---
-    // x = 0 at outer edge (infinite slope!), x = 1 at inner end of bezel (calm clear center)
+    // --- 1. Glisse / iOS 26 Quarter-Circle Bezel Refraction ---
     float x = clamp(inset / u_bezelDepth, 0.0, 1.0);
     float pullCurve = 1.0 - sqrt(max(0.0, (2.0 - x) * x));
 
-    // Calm ~4.5s inhale/exhale breathing cycle (eased sine so peaks & valleys linger naturally),
-    // gently deepened by viscous-smoothed voice energy without any rapid jitter
-    float rawBreath = sin(u_time * 1.40 - 1.5708) * 0.5 + 0.5;
-    float breathWave = rawBreath * rawBreath * (3.0 - 2.0 * rawBreath); // smoothstep ease-in-out breath
-    float voicePulse = u_speaking * (0.62 * breathWave + 0.38 * u_energy);
+    vec2 zoomedUv = 0.5 + (v_uv - 0.5) / 1.06;
+    vec2 pullVec = grad * pullCurve * 0.088;
+    vec2 baseUv = zoomedUv - pullVec;
 
-    // Gentle, fluid lens inhale/exhale (no rapid ripple wiggle)
-    float lensZoom = 1.06 + voicePulse * 0.075;
-    float refractAmt = 0.088 + voicePulse * 0.026;
-
-    // Very slow, barely-perceptible liquid tide drift (like deep calm water, ~6s period)
-    float tidePhase = u_time * 1.05 + v_uv.y * 2.2;
-    vec2 calmTide = vec2(sin(tidePhase), cos(tidePhase * 0.85)) * (u_speaking * 0.0018 * breathWave) * smoothstep(0.0, 4.0, inset);
-
-    // Gentle convex lens zoom + steep inward wrap around the curved rim
-    vec2 zoomedUv = 0.5 + (v_uv - 0.5) / lensZoom;
-    vec2 pullVec = grad * pullCurve * refractAmt;
-    vec2 baseUv = zoomedUv - pullVec + calmTide;
-
-    // 7-tap smooth optical dispersion along the bezel pull + soft interior optical blur (vibrancy -> blur -> lens)
-    vec2 spread = pullVec * (0.24 + voicePulse * 0.08);
-    float frostRadius = mix(0.012, 0.024, smoothstep(0.0, 0.7, x)) * (1.0 - voicePulse * 0.12);
-    float frostLod = mix(0.85, 1.45, smoothstep(0.0, 0.7, x)) * (1.0 - voicePulse * 0.10);
+    vec2 spread = pullVec * 0.24;
+    float frostRadius = mix(0.012, 0.024, smoothstep(0.0, 0.7, x));
+    float frostLod = mix(0.85, 1.45, smoothstep(0.0, 0.7, x));
 
     vec3 glass;
     if (dot(spread, spread) > 0.000012) {
-        // Curved rim: preserve crisp 7-tap spectral refraction with light optical softening
         vec3 a = sampleFrostedPhoto(baseUv + spread, frostRadius * 0.75, frostLod * 0.75);
         vec3 b = samplePhoto(baseUv + spread * 0.6667, frostLod);
         vec3 c = samplePhoto(baseUv + spread * 0.3333, frostLod);
@@ -333,20 +288,17 @@ void main() {
             (f.b * 0.3333 + g.b * 0.6667 + k.b) * 0.5
         );
     } else {
-        // Interior: silky soft-focus frosted glass so digit reads effortlessly over busy photos
         glass = sampleFrostedPhoto(baseUv, frostRadius, frostLod);
     }
 
-    // Apple vibrancy(): jewel-like saturation + gentle adaptive clarity lift for effortless legibility
-    glass = adjustSat(glass, 1.26 + voicePulse * 0.12);
+    glass = adjustSat(glass, 1.26);
     float bgLum = dot(glass, vec3(0.2126, 0.7152, 0.0722));
 
-    // Crystal-clear adaptive lift; warm champagne-gold glow inhales and exhales calmly
-    vec3 tintCol = mix(vec3(0.98, 0.99, 1.0), vec3(1.0, 0.91, 0.62), u_speaking * (0.55 + 0.45 * voicePulse));
-    float tintAmt = 0.11 + 0.11 * (1.0 - bgLum) + voicePulse * 0.09;
-    glass = mix(glass, tintCol, clamp(tintAmt, 0.0, 0.34));
+    vec3 tintCol = mix(vec3(0.98, 0.99, 1.0), vec3(1.0, 0.86, 0.42), u_speaking);
+    float tintAmt = mix(0.11 + 0.11 * (1.0 - bgLum), 0.25, u_speaking);
+    glass = mix(glass, tintCol, tintAmt);
 
-    // --- 2. Inner Bevel Depth Shading + Slow Gliding Specular Sheen + Breathing Caustic ---
+    // --- 2. Inner Bevel Depth Shading + Top Sky Sheen + Bottom Caustic ---
     float gradLen = length(grad);
     vec2 dir = gradLen > 0.008 ? grad / gradLen : vec2(0.0, -1.0);
     float edgeFade = clamp(gradLen * 1.4, 0.0, 1.0);
@@ -356,42 +308,33 @@ void main() {
     float right = clamp(dir.x, 0.0, 1.0) * edgeFade;
     float down = clamp(dir.y, 0.0, 1.0) * edgeFade;
 
-    // Subtle dark refraction ring just inside the bevel (creates true 3D glass thickness on bright backgrounds!)
     float innerBand = smoothstep(u_bezelDepth * 0.55, u_bezelDepth * 0.08, inset) * smoothstep(0.0, aa * 1.1, inset);
     glass *= 1.0 - innerBand * (up * 0.45 + left * 0.35 + right * 0.18 + down * 0.10) * 0.34;
 
-    // Unhurried, luxurious orbital light glide (~13.5s full revolution = ~6.8s per half-symmetry sweep)
-    float orbitAngle = 0.7854 + u_time * 0.46;
-    vec2 orbitDir = vec2(cos(orbitAngle), sin(orbitAngle));
-    vec2 restLightAxis = normalize(vec2(1.0 - u_lightDir.x * 0.30, 1.0 - u_lightDir.y * 0.30));
-    vec2 lightAxis = normalize(mix(restLightAxis, orbitDir, u_speaking));
-
-    // Delicate specular sheen on curved bevels
     vec3 N = normalize(vec3(grad * pullCurve * 1.25, max(0.25, 1.0 - pullCurve * 0.72)));
-    vec3 L = normalize(vec3(-lightAxis.x * 0.80, -lightAxis.y * 0.80, 0.58));
+    vec3 L = normalize(vec3(-0.55 + u_lightDir.x * 0.32, -0.78 + u_lightDir.y * 0.25, 0.60));
     vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-    float bevelSpec = pow(max(dot(N, H), 0.0), 30.0) * (pullCurve + voicePulse * 0.14);
-    float fresnel = pow(clamp(1.0 - N.z, 0.0, 1.0), 4.2);
+    float bevelSpec = pow(max(dot(N, H), 0.0), 34.0) * pullCurve;
+    float fresnel = pow(clamp(1.0 - N.z, 0.0, 1.0), 4.5);
 
-    vec3 specCol = mix(vec3(1.0), vec3(1.0, 0.95, 0.76), u_speaking);
-    glass += specCol * (bevelSpec * (0.65 + voicePulse * 0.32) + fresnel * (up * 0.5 + left * 0.5 + voicePulse * 0.25) * 0.28);
+    vec3 specCol = mix(vec3(1.0), vec3(1.0, 0.94, 0.70), u_speaking);
+    glass += specCol * (bevelSpec * 0.65 + fresnel * (up * 0.5 + left * 0.5) * 0.28);
 
-    // Slow, serene caustic warmth gently rising and falling with the breath
-    float causticBreath = smoothstep(0.15, 0.95, v_uv.y) * (0.5 + 0.5 * sin(u_time * 1.40 - v_uv.y * 1.8));
-    vec3 causticCol = mix(vec3(1.0, 0.96, 0.90), vec3(1.0, 0.84, 0.40), u_speaking);
-    glass += causticCol * (down * smoothstep(0.0, u_bezelDepth * 0.6, inset) * (1.0 - x * 0.6) * 0.10 + voicePulse * causticBreath * 0.10);
+    vec3 causticCol = mix(vec3(1.0, 0.96, 0.90), vec3(1.0, 0.80, 0.30), u_speaking);
+    glass += causticCol * down * smoothstep(0.0, u_bezelDepth * 0.6, inset) * (1.0 - x * 0.6) * 0.10;
 
-    // --- 3. Signature iOS 26 Diagonal-Vanishing / Slow-Gliding Bezel Rim Shine ---
+    // --- 3. Signature iOS 26 Diagonal-Vanishing Bezel Rim Shine ---
+    vec2 lightAxis = normalize(vec2(1.0 - u_lightDir.x * 0.30, 1.0 - u_lightDir.y * 0.30));
     float axisDot = dot(dir, lightAxis) * edgeFade;
-    float toLight = abs(axisDot) * (1.38 + voicePulse * 0.22);
-    float sideGain = (axisDot < 0.0 ? 0.94 : 0.68) * (1.0 + voicePulse * 0.20);
+    float toLight = abs(axisDot) * 1.38;
+    float sideGain = axisDot < 0.0 ? 0.94 : 0.68;
 
-    float rimWidthSdf = max((1.30 + voicePulse * 0.32) * u_sdfPerCssPx, aa * 1.65) * sqrt(max(1.0, toLight));
+    float rimWidthSdf = max(1.30 * u_sdfPerCssPx, aa * 1.65) * sqrt(max(1.0, toLight));
     float along = inset / max(rimWidthSdf, 0.001);
     if (along < 1.0) {
         float rimCurve = (1.0 - pow(along, 1.5)) * smoothstep(0.0, aa * 0.45, inset);
-        float shine = sideGain * pow(clamp(toLight, 0.0, 1.0), 1.45) * rimCurve;
-        glass = mix(glass, specCol, clamp(shine, 0.0, 0.97));
+        float shine = sideGain * pow(clamp(toLight, 0.0, 1.0), 1.5) * rimCurve;
+        glass = mix(glass, specCol, clamp(shine, 0.0, 0.95));
     }
 
     vec3 col = clamp(glass, 0.0, 1.0);
@@ -406,8 +349,6 @@ interface DigitView {
     text: string;
     imgEl: HTMLImageElement | null;
     isSpeaking: boolean;
-    speakBlend: number;
-    dirty: boolean;
     onReady: () => void;
     ready: boolean;
 }
@@ -422,8 +363,6 @@ class LiquidGlassDigitEngine {
     private uPhotoCoverScale: WebGLUniformLocation | null;
     private uLightDir: WebGLUniformLocation | null;
     private uSpeaking: WebGLUniformLocation | null;
-    private uEnergy: WebGLUniformLocation | null;
-    private uTime: WebGLUniformLocation | null;
     private uSdfPerCssPx: WebGLUniformLocation | null;
     private uBezelDepth: WebGLUniformLocation | null;
 
@@ -431,8 +370,6 @@ class LiquidGlassDigitEngine {
     private photoTextures = new WeakMap<HTMLImageElement, { tex: WebGLTexture; src: string; coverX: number; coverY: number }>();
     private views = new Set<DigitView>();
     private rafId: number | null = null;
-    private lastFrameTime = 0;
-    private smoothEnergy = 0;
     private pointerX = 0.5;
     private pointerY = 0.35;
     private hasPointer = false;
@@ -469,8 +406,6 @@ class LiquidGlassDigitEngine {
         this.uPhotoCoverScale = gl.getUniformLocation(prog, 'u_photoCoverScale');
         this.uLightDir = gl.getUniformLocation(prog, 'u_lightDir');
         this.uSpeaking = gl.getUniformLocation(prog, 'u_speaking');
-        this.uEnergy = gl.getUniformLocation(prog, 'u_energy');
-        this.uTime = gl.getUniformLocation(prog, 'u_time');
         this.uSdfPerCssPx = gl.getUniformLocation(prog, 'u_sdfPerCssPx');
         this.uBezelDepth = gl.getUniformLocation(prog, 'u_bezelDepth');
 
@@ -494,7 +429,6 @@ class LiquidGlassDigitEngine {
         this.pointerX = e.clientX;
         this.pointerY = e.clientY;
         this.hasPointer = true;
-        for (const v of this.views) v.dirty = true;
         this.scheduleRender();
     };
 
@@ -547,7 +481,6 @@ class LiquidGlassDigitEngine {
 
     public add(view: DigitView) {
         this.views.add(view);
-        view.dirty = true;
         this.scheduleRender();
     }
 
@@ -555,80 +488,23 @@ class LiquidGlassDigitEngine {
         this.views.delete(view);
     }
 
-    public markDirty(view: DigitView) {
-        view.dirty = true;
-        this.scheduleRender();
-    }
-
     public scheduleRender() {
         if (this.rafId !== null) return;
-        this.rafId = requestAnimationFrame((now) => {
+        this.rafId = requestAnimationFrame(() => {
             this.rafId = null;
-            this.renderAll(now);
+            this.renderAll();
         });
     }
 
-    private sampleSpeechEnergy(timeSec: number, dt: number): number {
-        const live = AudioService.getInstance().getLiveSpeechEnergy();
-        let target: number;
-        if (live >= 0) {
-            target = live;
-        } else {
-            // Calm, slow multi-tide modulation (~4.5s & ~10s periods, zero rapid syllable jitter)
-            const slowWave = Math.sin(timeSec * 1.35) * 0.5 + 0.5;
-            const deepTide = Math.sin(timeSec * 0.62 + 0.9) * 0.35 + 0.65;
-            target = Math.min(1, Math.max(0, 0.15 + 0.65 * slowWave * deepTide));
-        }
-        // Heavy viscous liquid damping: slow, graceful rise & even slower exhale (never twitchy)
-        const rate = target > this.smoothEnergy ? 3.2 : 1.8;
-        this.smoothEnergy += (target - this.smoothEnergy) * Math.min(1, dt * rate);
-        return this.smoothEnergy;
-    }
-
-    private renderAll(nowMs: number) {
+    private renderAll() {
         const gl = this.gl;
         const dpr = Math.min(window.devicePixelRatio || 1, 3);
-        const dt = this.lastFrameTime > 0 ? Math.min(0.05, (nowMs - this.lastFrameTime) / 1000) : 0.016;
-        this.lastFrameTime = nowMs;
-        const timeSec = nowMs * 0.001;
-
-        let anyAnimating = false;
-        let energy = 0;
-        let hasActiveSpeaker = false;
-        for (const v of this.views) {
-            if (v.isSpeaking || v.speakBlend > 0.004) {
-                hasActiveSpeaker = true;
-                break;
-            }
-        }
-        if (hasActiveSpeaker) {
-            energy = this.sampleSpeechEnergy(timeSec, dt);
-        } else {
-            this.smoothEnergy = 0;
-        }
 
         gl.useProgram(this.program);
         gl.bindVertexArray(this.vao);
 
         for (const view of this.views) {
-            const targetSpeak = view.isSpeaking ? 1 : 0;
-            const deltaSpeak = targetSpeak - view.speakBlend;
-            const transitioning = Math.abs(deltaSpeak) > 0.003;
-            if (transitioning) {
-                // Soft ~0.85s inhale when starting to speak, ~1.1s gentle exhale when finishing
-                const blendRate = targetSpeak > view.speakBlend ? 3.2 : 2.4;
-                view.speakBlend += deltaSpeak * Math.min(1, dt * blendRate);
-                if (Math.abs(targetSpeak - view.speakBlend) <= 0.003) view.speakBlend = targetSpeak;
-            }
-
-            const isAnimatingThisView = view.isSpeaking || transitioning;
-            if (isAnimatingThisView) anyAnimating = true;
-
-            // Only re-render idle players when dirty (pointermove/resize/image load);
-            // the 1 speaking player animates smoothly at 60fps with zero wasted GPU on idle players!
-            if (!view.dirty && !isAnimatingThisView) continue;
-
-            const { canvas, ctx, imgEl, text } = view;
+            const { canvas, ctx, imgEl, text, isSpeaking } = view;
             if (!imgEl) continue;
 
             const rect = canvas.getBoundingClientRect();
@@ -677,9 +553,7 @@ class LiquidGlassDigitEngine {
 
             gl.uniform2f(this.uPhotoCoverScale, photo.coverX, photo.coverY);
             gl.uniform2f(this.uLightDir, lx, ly);
-            gl.uniform1f(this.uSpeaking, view.speakBlend);
-            gl.uniform1f(this.uEnergy, view.speakBlend > 0.004 ? energy : 0.0);
-            gl.uniform1f(this.uTime, timeSec);
+            gl.uniform1f(this.uSpeaking, isSpeaking ? 1.0 : 0.0);
             gl.uniform1f(this.uSdfPerCssPx, sdfPerCssPx);
             gl.uniform1f(this.uBezelDepth, bezelDepth);
 
@@ -687,18 +561,11 @@ class LiquidGlassDigitEngine {
 
             ctx.clearRect(0, 0, targetW, targetH);
             ctx.drawImage(this.glCanvas, 0, 0, targetW, targetH);
-            view.dirty = false;
 
             if (!view.ready) {
                 view.ready = true;
                 view.onReady();
             }
-        }
-
-        if (anyAnimating) {
-            this.scheduleRender();
-        } else {
-            this.lastFrameTime = 0;
         }
     }
 }
@@ -726,7 +593,6 @@ export const LiquidGlassDigit: React.FC<LiquidGlassDigitProps> = ({
     isPortrait,
 }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const viewRef = useRef<DigitView | null>(null);
     const [glReady, setGlReady] = useState(false);
 
     useEffect(() => {
@@ -742,33 +608,19 @@ export const LiquidGlassDigit: React.FC<LiquidGlassDigitProps> = ({
             text,
             imgEl,
             isSpeaking,
-            speakBlend: isSpeaking ? 1 : 0,
-            dirty: true,
             ready: false,
             onReady: () => setGlReady(true),
         };
-        viewRef.current = view;
 
         engine.add(view);
-        const ro = new ResizeObserver(() => engine.markDirty(view));
+        const ro = new ResizeObserver(() => engine.scheduleRender());
         ro.observe(canvas);
 
         return () => {
             ro.disconnect();
             engine.remove(view);
-            if (viewRef.current === view) viewRef.current = null;
         };
-    }, [text, imgEl, imgLoaded]);
-
-    // Smoothly transition speaking state in-place without tearing down the WebGL view!
-    useEffect(() => {
-        const view = viewRef.current;
-        const engine = getDigitEngine();
-        if (view && engine) {
-            view.isSpeaking = isSpeaking;
-            engine.markDirty(view);
-        }
-    }, [isSpeaking]);
+    }, [text, imgEl, imgLoaded, isSpeaking]);
 
     return (
         <div className="absolute inset-0 flex items-center justify-center z-30 pointer-events-none select-none">
