@@ -388,12 +388,80 @@ const HumanInputPanel: React.FC<HumanInputPanelProps> = ({ className }) => {
                             </GlassButton>
                         </div>
                     ) : (
-                        <div className="flex flex-col gap-2">
-                            {/* Input Row: Speech Input and Actions */}
-                            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center w-full">
-                                {/* Speech text input (if not voting) */}
+                        <div className="flex flex-col gap-3">
+                            {/* Row 1: Target Selection Chips (Full Width, Clean Wrap) */}
+                            {needsTarget && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className={clsx("text-xs font-bold shrink-0 mr-1", isDay ? "text-slate-600" : "text-slate-400")}>
+                                        {isVoting ? "选择投票目标:" : "选择行动目标:"}
+                                    </span>
+                                    {targetCandidates.map(p => (
+                                        <button
+                                            key={p.id}
+                                            type="button"
+                                            onClick={() => setTargetId(targetId === p.id ? null : p.id)}
+                                            className={clsx(
+                                                "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border shadow-sm active:scale-95 flex items-center gap-1 cursor-pointer",
+                                                targetId === p.id
+                                                    ? "bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-400/50 shadow-indigo-300"
+                                                    : isDay
+                                                        ? "bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-indigo-200"
+                                                        : "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700 hover:border-indigo-400"
+                                            )}
+                                        >
+                                            <span>{p.id}号</span>
+                                            {targetId === p.id && <span className="text-emerald-300 font-black">✓</span>}
+                                        </button>
+                                    ))}
+                                    {phase === GamePhase.WITCH_ACTION && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setTargetId(targetId === 0 ? null : 0)}
+                                            className={clsx(
+                                                "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer",
+                                                targetId === 0
+                                                    ? "bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-400/50"
+                                                    : isDay ? "bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50" : "bg-slate-800 text-emerald-400 border-emerald-900/50 hover:bg-slate-700"
+                                            )}
+                                        >
+                                            🧪 救人 {targetId === 0 && '✓'}
+                                        </button>
+                                    )}
+                                    {phase === GamePhase.SHERIFF_TRANS && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setTargetId(null)}
+                                            className={clsx(
+                                                "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer",
+                                                targetId === null
+                                                    ? "bg-red-600 text-white border-red-600 ring-2 ring-red-400/50"
+                                                    : isDay ? "bg-white text-red-600 border-red-200 hover:bg-red-50" : "bg-slate-800 text-red-400 border-red-900/50 hover:bg-slate-700"
+                                            )}
+                                        >
+                                            撕警徽 {targetId === null && '✓'}
+                                        </button>
+                                    )}
+                                    {phase !== GamePhase.SHERIFF_TRANS && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setTargetId(null)}
+                                            className={clsx(
+                                                "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer",
+                                                targetId === null
+                                                    ? "bg-amber-600 text-white border-amber-600 ring-2 ring-amber-400/50"
+                                                    : isDay ? "bg-white text-slate-500 border-slate-200 hover:bg-slate-100" : "bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700"
+                                            )}
+                                        >
+                                            {isVoting ? "弃票" : "不操作"} {targetId === null && '✓'}
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Row 2: Speech Input + Action Buttons */}
+                            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end w-full">
                                 {!isVoting && (
-                                    <div className="flex-grow w-full sm:self-center">
+                                    <div className="flex-1 min-w-0">
                                         <textarea
                                             ref={textareaRef}
                                             value={text}
@@ -401,119 +469,48 @@ const HumanInputPanel: React.FC<HumanInputPanelProps> = ({ className }) => {
                                             placeholder="输入你的发言或选择目标的理由..."
                                             style={{ minHeight: '60px' }}
                                             className={clsx(
-                                                "w-full p-3 text-sm rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all resize-none shadow-sm font-medium",
+                                                "w-full p-3 text-sm rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all resize-none shadow-sm font-medium block",
                                                 isDay
                                                     ? "bg-white border border-slate-200 text-slate-800 placeholder:text-slate-400"
-                                                    : "bg-slate-800/40 border border-slate-750 text-slate-100 placeholder:text-slate-500"
+                                                    : "bg-slate-800/60 border border-slate-700/80 text-slate-100 placeholder:text-slate-400"
                                             )}
                                         />
                                     </div>
                                 )}
 
-                                {/* Target input and Submit controls */}
-                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0 justify-between w-full">
+                                <div className="flex gap-2.5 items-center shrink-0 sm:ml-auto justify-end">
                                     {needsTarget && (
-                                        <div className="flex flex-wrap items-center gap-1.5 py-1">
-                                            <span className={clsx("text-xs font-bold shrink-0 mr-1", isDay ? "text-slate-600" : "text-slate-400")}>
-                                                {isVoting ? "选择投票目标:" : "选择行动目标:"}
+                                        <div className={clsx(
+                                            "px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1 shrink-0",
+                                            targetId !== null
+                                                ? (isDay ? "bg-indigo-50 border-indigo-200 text-indigo-700" : "bg-indigo-950/60 border-indigo-800/70 text-indigo-300")
+                                                : (isDay ? "bg-slate-100 border-slate-200 text-slate-600" : "bg-slate-800/80 border-slate-700 text-slate-300")
+                                        )}>
+                                            <span className="opacity-70">已选:</span>
+                                            <span className={clsx("font-extrabold", isDay ? "text-indigo-600" : "text-indigo-400")}>
+                                                {targetId === 0 ? "救人" : (targetId === null ? (isVoting ? "弃票" : "不操作") : `${targetId}号`)}
                                             </span>
-                                            {targetCandidates.map(p => (
-                                                <button
-                                                    key={p.id}
-                                                    type="button"
-                                                    onClick={() => setTargetId(targetId === p.id ? null : p.id)}
-                                                    className={clsx(
-                                                        "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border shadow-sm active:scale-95 flex items-center gap-1 cursor-pointer",
-                                                        targetId === p.id
-                                                            ? "bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-400/50 shadow-indigo-300"
-                                                            : isDay
-                                                                ? "bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-indigo-200"
-                                                                : "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-750 hover:border-indigo-400"
-                                                    )}
-                                                >
-                                                    <span>{p.id}号</span>
-                                                    {targetId === p.id && <span className="text-emerald-300 font-black">✓</span>}
-                                                </button>
-                                            ))}
-                                            {phase === GamePhase.WITCH_ACTION && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setTargetId(targetId === 0 ? null : 0)}
-                                                    className={clsx(
-                                                        "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer",
-                                                        targetId === 0
-                                                            ? "bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-400/50"
-                                                            : isDay ? "bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50" : "bg-slate-800 text-emerald-400 border-emerald-900/50 hover:bg-slate-750"
-                                                    )}
-                                                >
-                                                    🧪 救人 {targetId === 0 && '✓'}
-                                                </button>
-                                            )}
-                                            {phase === GamePhase.SHERIFF_TRANS && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setTargetId(null)}
-                                                    className={clsx(
-                                                        "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer",
-                                                        targetId === null
-                                                            ? "bg-red-600 text-white border-red-600 ring-2 ring-red-400/50"
-                                                            : isDay ? "bg-white text-red-600 border-red-200 hover:bg-red-50" : "bg-slate-800 text-red-400 border-red-900/50 hover:bg-slate-750"
-                                                    )}
-                                                >
-                                                    撕警徽 {targetId === null && '✓'}
-                                                </button>
-                                            )}
-                                            {phase !== GamePhase.SHERIFF_TRANS && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setTargetId(null)}
-                                                    className={clsx(
-                                                        "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer",
-                                                        targetId === null
-                                                            ? "bg-amber-600 text-white border-amber-600 ring-2 ring-amber-400/50"
-                                                            : isDay ? "bg-white text-slate-500 border-slate-200 hover:bg-slate-100" : "bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-750"
-                                                    )}
-                                                >
-                                                    {isVoting ? "弃票" : "不操作"} {targetId === null && '✓'}
-                                                </button>
-                                            )}
                                         </div>
                                     )}
-
-                                    <div className="flex gap-2 items-center shrink-0 ml-auto justify-end">
-                                        {needsTarget && (
-                                            <div className={clsx(
-                                                "px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1 shrink-0",
-                                                targetId !== null
-                                                    ? "bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/40 dark:border-indigo-800 dark:text-indigo-300"
-                                                    : "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300"
-                                            )}>
-                                                <span className="opacity-70">已选:</span>
-                                                <span className="font-extrabold text-indigo-600 dark:text-indigo-400">
-                                                    {targetId === 0 ? "救人" : (targetId === null ? (isVoting ? "弃票" : "不操作") : `${targetId}号`)}
-                                                </span>
-                                            </div>
-                                        )}
-                                        {isCandidateSpeaking && (
-                                            <GlassButton
-                                                size="md"
-                                                material="tinted"
-                                                onClick={handleQuitCampaign}
-                                                className="bg-red-500 text-white"
-                                            >
-                                                退水
-                                            </GlassButton>
-                                        )}
+                                    {isCandidateSpeaking && (
                                         <GlassButton
                                             size="md"
                                             material="tinted"
-                                            onClick={handleSubmit}
-                                            disabled={needsTarget && targetId !== null && !targetCandidates.some(p => p.id === targetId) && !(phase === GamePhase.WITCH_ACTION && targetId === 0)}
-                                            className="bg-indigo-600 text-white"
+                                            onClick={handleQuitCampaign}
+                                            className="bg-red-500 text-white"
                                         >
-                                            确认行动
+                                            退水
                                         </GlassButton>
-                                    </div>
+                                    )}
+                                    <GlassButton
+                                        size="md"
+                                        material="tinted"
+                                        onClick={handleSubmit}
+                                        disabled={needsTarget && targetId !== null && !targetCandidates.some(p => p.id === targetId) && !(phase === GamePhase.WITCH_ACTION && targetId === 0)}
+                                        className="bg-indigo-600 text-white"
+                                    >
+                                        确认行动
+                                    </GlassButton>
                                 </div>
                             </div>
 

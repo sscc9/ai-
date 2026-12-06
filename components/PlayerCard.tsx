@@ -272,7 +272,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
                             "truncate font-semibold backdrop-blur-sm rounded-md shadow-sm border transition-all duration-1000",
                             isDay
                                 ? "text-slate-700 bg-white/70 border-white/40"
-                                : "text-slate-300 bg-slate-800/80 border-slate-750/30",
+                                : "text-slate-300 bg-slate-800/80 border-slate-700/60",
                             isPortrait
                                 ? "text-[8px] max-w-[3rem] px-1 py-0.5"
                                 : (isTwelvePlayer
