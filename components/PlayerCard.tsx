@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
 import { clsx } from 'clsx';
 import { playersAtom, currentSpeakerIdAtom, gamePhaseAtom, actorProfilesAtom, areRolesVisibleAtom, replayPerspectiveAtom, isReplayModeAtom, isPortraitModeAtom, godStateAtom, isDaytimeAtom, selectedTargetIdAtom } from '../store';
 import { ROLE_INFO, Role, GamePhase, PlayerStatus } from '../types';
+import LiquidGlassDigit from './LiquidGlassDigit';
 
 interface PlayerCardProps { seat: number; isTop: boolean; }
 
@@ -21,6 +22,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
     const [selectedTargetId, setSelectedTargetId] = useAtom(selectedTargetIdAtom);
 
     const [imgLoaded, setImgLoaded] = useState(false);
+    const imgRef = useRef<HTMLImageElement>(null);
 
     // Animation Delay Logic
     const delay = useMemo(() => Math.random() * 800, []);
@@ -30,7 +32,11 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
     const humanPlayer = players.find(p => p.isHuman);
 
     useEffect(() => {
-        setImgLoaded(false);
+        if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+            setImgLoaded(true);
+        } else {
+            setImgLoaded(false);
+        }
     }, [player?.avatarSeed]);
 
     if (!player) return <div className="w-12 h-12 sm:w-16 sm:h-16 mx-0.5 opacity-0"></div>;
@@ -170,7 +176,9 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
                         </div>
                     )}
                     <img
+                        ref={imgRef}
                         src={avatarUrl}
+                        crossOrigin="anonymous"
                         alt={`${player.id}号`}
                         className={clsx("w-full h-full object-cover transition-opacity duration-300", imgLoaded ? "opacity-100" : "opacity-0")}
                         onLoad={() => setImgLoaded(true)}
@@ -190,57 +198,14 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
                     {/* Speaking Overlay (Inner Glow) */}
                     {isSpeaking && <div className="absolute inset-0 bg-amber-400/10 z-20 mix-blend-overlay"></div>}
 
-                    {/* Seat Number - Frosted Glass / Crystal Effect */}
-                    <div className="absolute inset-0 flex items-center justify-center z-30 pointer-events-none">
-
-                        {/* Layer 1: Deep Soft Shadow for lift (Volume) */}
-                        <span className={clsx(
-                            "absolute font-black tracking-tighter select-none leading-none",
-                            isPortrait ? "text-6xl" : "text-5xl sm:text-6xl md:text-7xl lg:text-8xl",
-                            "text-black/30 blur-[2px] transform translate-y-[1px]"
-                        )}>
-                            {seat}
-                        </span>
-
-                        {/* Layer 2: Caustic Light / Background Interaction (Overlay) 
-                            This simulates light passing through the glass and hitting the image behind it. */}
-                        <span className={clsx(
-                            "absolute font-black tracking-tighter select-none leading-none mix-blend-overlay",
-                            isPortrait ? "text-6xl" : "text-5xl sm:text-6xl md:text-7xl lg:text-8xl",
-                            isSpeaking ? "text-amber-200" : "text-white opacity-60"
-                        )}>
-                            {seat}
-                        </span>
-
-                        {/* Layer 3: The Crystal Body (Main Gradient) 
-                            High contrast gradient: Opaque top (sky reflection), Transparent middle (clear glass), 
-                            Semi-opaque bottom (ground reflection/refraction). */}
-                        <span className={clsx(
-                            "relative font-black tracking-tighter select-none leading-none",
-                            isPortrait ? "text-6xl" : "text-5xl sm:text-6xl md:text-7xl lg:text-8xl",
-                            "text-transparent bg-clip-text",
-                            isSpeaking
-                                ? "bg-gradient-to-b from-amber-100/90 via-amber-200/20 to-amber-500/10"
-                                : "bg-gradient-to-b from-white/95 via-white/10 to-white/20"
-                        )}>
-                            {seat}
-                        </span>
-
-                        {/* Layer 4: The Glass Rim (Edge Highlight) 
-                            Crisp, thin white stroke to define the shape. */}
-                        <span className={clsx(
-                            "absolute font-black tracking-tighter select-none leading-none",
-                            isPortrait ? "text-6xl" : "text-5xl sm:text-6xl md:text-7xl lg:text-8xl",
-                            "text-transparent"
-                        )}
-                            style={{
-                                WebkitTextStroke: isSpeaking ? '1px rgba(253, 224, 71, 0.5)' : '1px rgba(255, 255, 255, 0.5)',
-                                filter: 'drop-shadow(0 1px 1px rgba(255,255,255,0.2))' // Subtle glow on the rim
-                            }}
-                        >
-                            {seat}
-                        </span>
-                    </div>
+                    {/* Seat Number - Real WebGL2 iOS 26 Refracting Liquid Glass Numeral */}
+                    <LiquidGlassDigit
+                        text={String(seat)}
+                        imgEl={imgRef.current}
+                        imgLoaded={imgLoaded}
+                        isSpeaking={isSpeaking}
+                        isPortrait={isPortrait}
+                    />
                 </div>
 
                 {/* Sheriff Badge */}

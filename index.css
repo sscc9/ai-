@@ -1,24 +1,73 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-/* Base Styles from index.html */
-html,
-body,
-#app {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    height: 100dvh;
-    /* Modern mobile viewport height */
-    font-family: 'Inter', sans-serif;
-    background-color: #0f172a;
-    color: #1e293b;
-    overflow: hidden;
-    position: fixed;
-    /* Lock body scroll on mobile */
-    inset: 0;
+@theme {
+    --color-wolf-dark: #0f172a;
+    --color-wolf-accent: #3b82f6;
+    --color-phase-night: #020617;
+    --color-phase-day: #f0f9ff;
+
+    --animate-pulse-slow: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    --animate-fade-in-up: fadeInUp 0.5s ease-out forwards;
+    --animate-fly-in-top: flyInTop 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    --animate-fly-in-bottom: flyInBottom 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+
+    @keyframes fadeInUp {
+        0% {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+        100% {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes flyInTop {
+        0% {
+            opacity: 0;
+            transform: translateY(40vh) scale(0.5);
+        }
+        100% {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    @keyframes flyInBottom {
+        0% {
+            opacity: 0;
+            transform: translateY(-40vh) scale(0.5);
+        }
+        100% {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+}
+
+@layer base {
+    html,
+    body,
+    #app {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        /* Modern mobile viewport height */
+        font-family: 'Inter', sans-serif;
+        background-color: #0f172a;
+        color: #1e293b;
+        overflow: hidden;
+        position: fixed;
+        /* Lock body scroll on mobile */
+        inset: 0;
+    }
+
+    button:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]) {
+        cursor: pointer;
+    }
 }
 
 :root {

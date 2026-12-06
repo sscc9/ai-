@@ -18,6 +18,9 @@ import {
 } from '../store';
 import { LLMPreset, TTSPreset, ActorProfile, LLMProviderConfig, Role } from '../types';
 import { AudioService } from '../audio';
+import { GlassButton, GlassTabs } from '@/components/liquid-glass';
+import { Switch } from '@/components/liquid-glass/controls/Switch';
+import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider';
 
 type SettingsPage =
     | { type: 'ROOT' }
@@ -34,10 +37,13 @@ type SettingsPage =
 // --- Components (Unified Style) ---
 
 const Background = () => (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-        <div className="absolute top-[-10%] left-[-10%] w-[600px] h-[600px] bg-indigo-200/30 rounded-full blur-[120px] mix-blend-multiply"></div>
-        <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-blue-200/30 rounded-full blur-[120px] mix-blend-multiply"></div>
-    </div>
+    <div
+        className="absolute inset-0 overflow-hidden pointer-events-none z-0"
+        style={{
+            background:
+                'radial-gradient(620px circle at 10% 8%, rgba(165, 180, 252, 0.35), transparent 65%), radial-gradient(640px circle at 90% 90%, rgba(147, 197, 253, 0.38), transparent 65%)',
+        }}
+    />
 );
 
 // SVG icon badge helper
@@ -333,19 +339,40 @@ const SettingsView = () => {
 
     // Header component remains here to access 'stack' and 'popPage'
     const Header = ({ title, backLabel, onBack }: { title: string, backLabel?: string, onBack?: () => void }) => (
-        <div className="flex items-center h-16 bg-white/70 backdrop-blur-md border-b border-slate-200 px-6 sticky top-0 z-20 shadow-sm">
-            {stack.length > 1 ? (
-                <button onClick={onBack || popPage} className="flex items-center text-indigo-600 font-bold hover:text-indigo-700 transition-colors">
-                    <svg className="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" /></svg>
-                    {backLabel || '返回'}
-                </button>
-            ) : (
-                <button onClick={() => setScreen('HOME')} className="text-indigo-600 font-bold hover:text-indigo-700 transition-colors flex items-center">
-                    <svg className="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7 7-7" /></svg>
-                    主页
-                </button>
-            )}
-            <div className="flex-1 text-center text-lg font-black text-slate-800 tracking-tight truncate px-2">{title}</div>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 bg-white/70 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 sticky top-0 z-20 shadow-sm">
+            <div className="justify-self-start">
+                {stack.length > 1 ? (
+                    <GlassButton
+                        size="sm"
+                        material="clear"
+                        onClick={onBack || popPage}
+                        iconPosition="start"
+                        icon={
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
+                            </svg>
+                        }
+                    >
+                        {backLabel || '返回'}
+                    </GlassButton>
+                ) : (
+                    <GlassButton
+                        size="sm"
+                        material="clear"
+                        onClick={() => setScreen('HOME')}
+                        iconPosition="start"
+                        icon={
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7 7-7" />
+                            </svg>
+                        }
+                    >
+                        主页
+                    </GlassButton>
+                )}
+            </div>
+            <div className="text-center text-lg font-black text-slate-800 tracking-tight truncate px-2">{title}</div>
+            <div />
         </div>
     );
 
@@ -366,88 +393,86 @@ const SettingsView = () => {
                                 <span className="text-sm font-bold text-slate-800 block">启用语音 (TTS)</span>
                                 <span className="text-xs text-slate-500 block mt-0.5">需要配置 TTS 引擎的 API Key</span>
                             </div>
-                            <div
-                                onClick={() => setConfig(p => ({ ...p, enabled: !p.enabled }))}
-                                className={clsx(
-                                    "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none mr-2",
-                                    config.enabled ? 'bg-indigo-500' : 'bg-slate-300'
-                                )}
-                            >
-                                <span
-                                    className={clsx(
-                                        "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                                        config.enabled ? 'translate-x-5' : 'translate-x-0'
-                                    )}
-                                />
-                            </div>
+                            <Switch
+                                checked={config.enabled}
+                                onChange={(checked) => setConfig(p => ({ ...p, enabled: checked }))}
+                                label=""
+                                size="md"
+                                theme="light"
+                                color="#6366f1"
+                            />
                         </div>
 
                         {/* TTS Speed Control - only show when TTS is enabled */}
                         {config.enabled && (
-                        <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                        <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 mb-4">
                             <div>
                                 <span className="text-sm font-bold text-slate-800 block">朗读倍速</span>
                                 <span className="text-xs text-slate-500 block mt-0.5">调整所有语音播放的速度 (0.5x - 2.0x)</span>
                             </div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-3 shrink-0">
                                 <span className="text-xs font-mono font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded min-w-[3rem] text-center">
                                     {(config.ttsSpeed || 1.0).toFixed(1)}x
                                 </span>
-                                <input
-                                    type="range"
-                                    min="0.5"
-                                    max="2.0"
-                                    step="0.1"
-                                    value={config.ttsSpeed || 1.0}
-                                    onChange={(e) => setConfig(p => ({ ...p, ttsSpeed: parseFloat(e.target.value) }))}
-                                    className="w-24 accent-indigo-500 cursor-pointer"
-                                />
+                                <div className="w-32 sm:w-40">
+                                    <RangeSlider
+                                        value={Math.round((config.ttsSpeed || 1.0) * 10)}
+                                        onChange={(val) => setConfig(p => ({ ...p, ttsSpeed: val / 10 }))}
+                                        min={5}
+                                        max={20}
+                                        step={1}
+                                        label=""
+                                        showValue={false}
+                                        size="sm"
+                                        theme="light"
+                                        color="#6366f1"
+                                    />
+                                </div>
                             </div>
                         </div>
                         )}
 
                         {/* BGM Toggle Control */}
-                        <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                        <div className="flex items-center justify-between border-t border-slate-100 pt-4 mb-4">
                             <div>
                                 <span className="text-sm font-bold text-slate-800 block">背景音乐 (BGM)</span>
                                 <span className="text-xs text-slate-500 block mt-0.5">开启悬疑氛围音乐，发言时自动降低音量</span>
                             </div>
-                            <div
-                                onClick={() => setConfig(p => ({ ...p, bgmEnabled: p.bgmEnabled === false }))}
-                                className={clsx(
-                                    "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none mr-2",
-                                    config.bgmEnabled !== false ? 'bg-indigo-500' : 'bg-slate-300'
-                                )}
-                            >
-                                <span
-                                    className={clsx(
-                                        "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                                        config.bgmEnabled !== false ? 'translate-x-5' : 'translate-x-0'
-                                    )}
-                                />
-                            </div>
+                            <Switch
+                                checked={config.bgmEnabled !== false}
+                                onChange={(checked) => setConfig(p => ({ ...p, bgmEnabled: checked }))}
+                                label=""
+                                size="md"
+                                theme="light"
+                                color="#6366f1"
+                            />
                         </div>
 
                         {/* BGM Volume Control */}
                         {config.bgmEnabled !== false && (
-                            <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+                            <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 mb-4">
                                 <div>
                                     <span className="text-sm font-bold text-slate-800 block">音乐音量</span>
                                     <span className="text-xs text-slate-500 block mt-0.5">调整背景音乐的基准音量</span>
                                 </div>
-                                <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-3 shrink-0">
                                     <span className="text-xs font-mono font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded min-w-[3rem] text-center">
                                         {Math.round((config.bgmVolume ?? 0.2) * 100)}%
                                     </span>
-                                    <input
-                                        type="range"
-                                        min="0.0"
-                                        max="0.5"
-                                        step="0.05"
-                                        value={config.bgmVolume ?? 0.2}
-                                        onChange={(e) => setConfig(p => ({ ...p, bgmVolume: parseFloat(e.target.value) }))}
-                                        className="w-24 accent-indigo-500 cursor-pointer"
-                                    />
+                                    <div className="w-32 sm:w-40">
+                                        <RangeSlider
+                                            value={Math.round((config.bgmVolume ?? 0.2) * 100)}
+                                            onChange={(val) => setConfig(p => ({ ...p, bgmVolume: val / 100 }))}
+                                            min={0}
+                                            max={50}
+                                            step={5}
+                                            label=""
+                                            showValue={false}
+                                            size="sm"
+                                            theme="light"
+                                            color="#6366f1"
+                                        />
+                                    </div>
                                 </div>
                             </div>
                         )}
@@ -477,18 +502,14 @@ const SettingsView = () => {
                                     <span className="text-[11px] text-slate-400 block mt-0.5">配置 6 个身份的个性化策略设定 (点击进入)</span>
                                 </div>
                             </div>
-                            <div
-                                onClick={() => setEnabledCustomPrompts(p => !p)}
-                                className={clsx(
-                                    "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none mr-2 ml-4",
-                                    enabledCustomPrompts ? 'bg-indigo-500' : 'bg-slate-300'
-                                )}
-                            >
-                                <span
-                                    className={clsx(
-                                        "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                                        enabledCustomPrompts ? 'translate-x-5' : 'translate-x-0'
-                                    )}
+                            <div className="ml-4 shrink-0">
+                                <Switch
+                                    checked={enabledCustomPrompts}
+                                    onChange={setEnabledCustomPrompts}
+                                    label=""
+                                    size="md"
+                                    theme="light"
+                                    color="#6366f1"
                                 />
                             </div>
                         </div>
@@ -518,23 +539,42 @@ const SettingsView = () => {
 
                     <SectionHeader text="数据管理" />
                     <div className="grid grid-cols-2 gap-3">
-                        <button
+                        <GlassButton
+                            material="clear"
+                            size="lg"
                             onClick={handleExport}
                             disabled={isArchivesLoading}
-                            className={clsx(
-                                "flex flex-col items-center justify-center p-4 bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md hover:bg-slate-50 transition-all",
-                                isArchivesLoading ? "opacity-50 cursor-wait" : ""
-                            )}
+                            className="w-full"
+                            iconPosition="start"
+                            icon={
+                                isArchivesLoading ? (
+                                    <svg className="animate-spin" viewBox="0 0 24 24" fill="none">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                    </svg>
+                                ) : (
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                                    </svg>
+                                )
+                            }
                         >
-                            {isArchivesLoading
-                                ? <div className="w-10 h-10 rounded-2xl flex items-center justify-center bg-slate-100 mx-auto mb-2"><svg className="w-5 h-5 text-slate-400 animate-spin" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg></div>
-                                : <IconExport />}
-                            <span className="font-bold text-slate-700 text-sm">{isArchivesLoading ? "数据加载中..." : "导出备份"}</span>
-                        </button>
-                        <button onClick={handleImportClick} className="flex flex-col items-center justify-center p-4 bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md hover:bg-slate-50 transition-all">
-                            <IconImport />
-                            <span className="font-bold text-slate-700 text-sm">导入备份</span>
-                        </button>
+                            {isArchivesLoading ? "数据加载中..." : "导出备份"}
+                        </GlassButton>
+                        <GlassButton
+                            material="clear"
+                            size="lg"
+                            onClick={handleImportClick}
+                            className="w-full"
+                            iconPosition="start"
+                            icon={
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                </svg>
+                            }
+                        >
+                            导入备份
+                        </GlassButton>
                     </div>
                 </div>
             </div>
@@ -548,22 +588,31 @@ const SettingsView = () => {
                 <Header title="AI 模型库" backLabel="设置" />
                 <div className="flex-1 overflow-y-auto custom-scrollbar p-4 relative z-10 max-w-3xl mx-auto w-full">
                     <div className="grid grid-cols-2 gap-3 mb-6">
-                    <button onClick={createProvider} className="py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-200 transition-all active:scale-95">+ 新供应商</button>
-                    <button 
-                        onClick={() => {
-                            const providerId = `provider-deepseek-${Date.now()}`;
-                            setLlmProviders(p => [...p, { id: providerId, name: 'DeepSeek', type: 'openai', baseUrl: 'https://api.deepseek.com', apiKey: '' }]);
-                            const modelId = `llm-v4-${Date.now()}`;
-                            setLlmPresets(p => [...p, { id: modelId, name: 'DeepSeek V4 Pro', providerId: providerId, modelId: 'deepseek-v4-pro' }]);
-                            const actorId = `a-${Date.now()}`;
-                            setActors(p => [...p, { id: actorId, name: 'DeepSeek V4 Pro', llmPresetId: modelId, ttsPresetId: ttsPresets[0]?.id || 'tts-1', voiceId: 'zh_male_yuanbo_moon_bigtts', stylePrompt: '' }]);
-                            pushPage({ type: 'PROVIDER_EDIT', id: providerId });
-                        }} 
-                        className="py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-lg shadow-emerald-200 transition-all active:scale-95"
-                    >
-                        ⚡ 极速添加 V4
-                    </button>
-                </div>
+                        <GlassButton
+                            material="tinted"
+                            size="lg"
+                            onClick={createProvider}
+                            className="w-full bg-indigo-600 text-white"
+                        >
+                            + 新供应商
+                        </GlassButton>
+                        <GlassButton
+                            material="tinted"
+                            size="lg"
+                            onClick={() => {
+                                const providerId = `provider-deepseek-${Date.now()}`;
+                                setLlmProviders(p => [...p, { id: providerId, name: 'DeepSeek', type: 'openai', baseUrl: 'https://api.deepseek.com', apiKey: '' }]);
+                                const modelId = `llm-v4-${Date.now()}`;
+                                setLlmPresets(p => [...p, { id: modelId, name: 'DeepSeek V4 Pro', providerId: providerId, modelId: 'deepseek-v4-pro' }]);
+                                const actorId = `a-${Date.now()}`;
+                                setActors(p => [...p, { id: actorId, name: 'DeepSeek V4 Pro', llmPresetId: modelId, ttsPresetId: ttsPresets[0]?.id || 'tts-1', voiceId: 'zh_male_yuanbo_moon_bigtts', stylePrompt: '' }]);
+                                pushPage({ type: 'PROVIDER_EDIT', id: providerId });
+                            }}
+                            className="w-full bg-emerald-600 text-white"
+                        >
+                            ⚡ 极速添加 V4
+                        </GlassButton>
+                    </div>
 
                     <div className="grid grid-cols-1 gap-4">
                         {llmProviders.map(provider => {
@@ -612,10 +661,17 @@ const SettingsView = () => {
 
                         <div className="mb-5">
                             <label className="block text-xs font-bold text-indigo-500 uppercase tracking-wide mb-2 ml-1">接口类型</label>
-                            <div className="grid grid-cols-2 gap-3">
-                                <button onClick={() => updateProvider(provider.id, { type: 'gemini' })} className={clsx("p-3 rounded-xl border text-sm font-bold transition-all", provider.type === 'gemini' ? "bg-blue-50 border-blue-500 text-blue-700 ring-1 ring-blue-500" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50")}>Google Gemini</button>
-                                <button onClick={() => updateProvider(provider.id, { type: 'openai' })} className={clsx("p-3 rounded-xl border text-sm font-bold transition-all", provider.type === 'openai' ? "bg-emerald-50 border-emerald-500 text-emerald-700 ring-1 ring-emerald-500" : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50")}>OpenAI 兼容</button>
-                            </div>
+                            <GlassTabs
+                                aria-label="接口类型"
+                                size="md"
+                                value={provider.type}
+                                onValueChange={(next) => updateProvider(provider.id, { type: next })}
+                                highlightClassName="bg-white"
+                                options={[
+                                    { value: 'gemini', label: 'Google Gemini' },
+                                    { value: 'openai', label: 'OpenAI 兼容' },
+                                ]}
+                            />
                         </div>
 
                         {provider.type === 'openai' && (
@@ -633,20 +689,14 @@ const SettingsView = () => {
                                     <span className="text-sm font-bold text-slate-800 block">使用代理转发请求</span>
                                     <span className="text-[10px] text-slate-500 block mt-0.5 leading-relaxed">若 API 因跨域 (CORS) 无法直连，可开启此选项通过服务端代理转发</span>
                                 </div>
-                                <button
-                                    onClick={() => updateProvider(provider.id, { useProxy: !provider.useProxy })}
-                                    className={clsx(
-                                        "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none mr-1",
-                                        provider.useProxy ? 'bg-indigo-500' : 'bg-slate-200'
-                                    )}
-                                >
-                                    <span
-                                        className={clsx(
-                                            "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                                            provider.useProxy ? 'translate-x-5' : 'translate-x-0'
-                                        )}
-                                    />
-                                </button>
+                                <Switch
+                                    checked={!!provider.useProxy}
+                                    onChange={(checked) => updateProvider(provider.id, { useProxy: checked })}
+                                    label=""
+                                    size="md"
+                                    theme="light"
+                                    color="#6366f1"
+                                />
                             </div>
                         )}
                     </Card>
@@ -666,21 +716,30 @@ const SettingsView = () => {
                             </div>
                         ))}
 
-                        <button
+                        <GlassButton
+                            material="clear"
+                            size="md"
                             onClick={() => {
                                 const id = `llm-${Date.now()}`;
                                 setLlmPresets(p => [...p, { id, name: '新模型', providerId: provider.id, modelId: '' }]);
                                 pushPage({ type: 'LLM_EDIT', id });
                             }}
-                            className="w-full py-3 border border-dashed border-slate-300 text-slate-400 hover:text-indigo-500 hover:border-indigo-300 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-white/50"
+                            className="w-full"
+                            iconPosition="start"
+                            icon={
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                                </svg>
+                            }
                         >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
                             添加模型 ID
-                        </button>
+                        </GlassButton>
                     </div>
 
                     <div className="mt-10">
-                        <button onClick={() => deleteProvider(provider.id)} className="w-full py-3 text-red-600 border border-red-100 bg-red-50 hover:bg-red-100 rounded-xl font-bold transition-colors">删除此供应商</button>
+                        <GlassButton material="tinted" size="md" onClick={() => deleteProvider(provider.id)} className="w-full bg-red-500 text-white">
+                            删除此供应商
+                        </GlassButton>
                     </div>
                 </div>
             </div>
@@ -710,7 +769,9 @@ const SettingsView = () => {
 
                         <InputGroup label="Model ID" value={llm.modelId} onChange={(e: any) => updateLlm(llm.id, { modelId: e.target.value })} placeholder="gemini-2.5-flash" sub="请输入该供应商支持的模型 ID" />
 
-                        <button onClick={() => deleteLlm(llm.id)} className="w-full py-3 text-red-600 border border-red-100 bg-red-50 hover:bg-red-100 rounded-xl font-bold transition-colors">删除模型</button>
+                        <GlassButton material="tinted" size="md" onClick={() => deleteLlm(llm.id)} className="w-full bg-red-500 text-white">
+                            删除模型
+                        </GlassButton>
                     </Card>
                 </div>
             </div>
@@ -747,26 +808,28 @@ const SettingsView = () => {
                         <InputGroup label="接口地址" value={tts.baseUrl || ''} onChange={(e: any) => updateTts(tts.id, { baseUrl: e.target.value })} placeholder="/api/edge-tts-generate" sub="通常保持默认即可" />
 
                         <div className="mt-8">
-                            <button
+                            <GlassButton
+                                material="tinted"
+                                size="lg"
                                 onClick={syncVoices}
                                 disabled={isSyncing}
-                                className={clsx(
-                                    "w-full py-4 rounded-2xl font-black text-sm uppercase tracking-wider transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2",
-                                    isSyncing ? "bg-slate-100 text-slate-400" : "bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-indigo-200"
-                                )}
+                                className="w-full bg-indigo-600 text-white"
+                                iconPosition="start"
+                                icon={
+                                    isSyncing ? (
+                                        <svg className="animate-spin" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                        </svg>
+                                    ) : (
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                        </svg>
+                                    )
+                                }
                             >
-                                {isSyncing ? (
-                                    <>
-                                        <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                                        同步中...
-                                    </>
-                                ) : (
-                                    <>
-                                        <svg className="w-5 h-5 font-bold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-                                        同步云端音色库
-                                    </>
-                                )}
-                            </button>
+                                {isSyncing ? "同步中..." : "同步云端音色库"}
+                            </GlassButton>
                             <p className="text-[10px] text-slate-400 mt-3 text-center px-4">
                                 点击同步将从云端获取最新的微软音色列表
                             </p>
@@ -783,7 +846,9 @@ const SettingsView = () => {
                 <Background />
                 <Header title="玩家列表" backLabel="设置" />
                 <div className="flex-1 overflow-y-auto custom-scrollbar p-4 relative z-10 max-w-3xl mx-auto w-full">
-                    <button onClick={createActor} className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold mb-6 shadow-lg shadow-indigo-200 transition-all active:scale-95">+ 添加新玩家</button>
+                    <GlassButton material="tinted" size="lg" onClick={createActor} className="w-full bg-indigo-600 text-white mb-6">
+                        + 添加新玩家
+                    </GlassButton>
                     <div className="space-y-3">
                         {actors.filter(a => a.id !== config.narratorActorId).map(actor => {
                             const llm = llmPresets.find(l => l.id === actor.llmPresetId);
@@ -897,14 +962,16 @@ const SettingsView = () => {
                                 </div>
                             )}
 
-                            <div className="flex gap-3 mb-3">
+                            <div className="flex items-center gap-3 mb-3">
                                 <input
                                     value={actor.voiceId}
                                     onChange={e => updateActor(actor.id, { voiceId: e.target.value })}
                                     className="flex-1 bg-white border border-slate-200 rounded-xl p-3 font-mono text-xs text-slate-700 shadow-sm"
                                     placeholder="zh-CN-XiaoxiaoNeural"
                                 />
-                                <button
+                                <GlassButton
+                                    material="tinted"
+                                    size="md"
                                     onClick={async () => {
                                         if (tts) await AudioService.getInstance().playOrGenerate(
                                             `你好，我是${actor.name}。很高兴见到大家。`,
@@ -916,8 +983,10 @@ const SettingsView = () => {
                                             config.ttsSpeed || 1.0
                                         );
                                     }}
-                                    className="px-5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold shadow-md shadow-purple-200 transition-all active:scale-95 text-xs"
-                                >试听</button>
+                                    className="bg-purple-600 text-white"
+                                >
+                                    试听
+                                </GlassButton>
                             </div>
 
                             <div className="mt-4">
@@ -954,15 +1023,30 @@ const SettingsView = () => {
                         </div>
 
                         {!isNarrator && (
-                            <div className="flex gap-4 border-t border-slate-100 pt-6">
-                                <button onClick={() => { cloneActor(actor.id); pushPage({ type: 'ACTOR_LIST' }) }} className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-100 transition-all active:scale-95 flex items-center justify-center gap-2">
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                            <div className="flex gap-3 border-t border-slate-100 pt-6">
+                                <GlassButton
+                                    material="tinted"
+                                    size="md"
+                                    onClick={() => { cloneActor(actor.id); pushPage({ type: 'ACTOR_LIST' }) }}
+                                    className="flex-1 bg-indigo-600 text-white"
+                                    iconPosition="start"
+                                    icon={
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                        </svg>
+                                    }
+                                >
                                     创建分身
-                                </button>
+                                </GlassButton>
 
-                                <button onClick={() => deleteActor(actor.id)} className="flex-1 py-3 text-red-600 border border-red-100 bg-red-50 hover:bg-red-100 rounded-xl font-bold transition-colors">
+                                <GlassButton
+                                    material="tinted"
+                                    size="md"
+                                    onClick={() => deleteActor(actor.id)}
+                                    className="flex-1 bg-red-500 text-white"
+                                >
                                     删除玩家
-                                </button>
+                                </GlassButton>
                             </div>
                         )}
                     </Card>
@@ -1007,21 +1091,18 @@ const SettingsView = () => {
                         </div>
 
                         {/* Tabs Navigation */}
-                        <div className="flex flex-wrap gap-1.5 mb-5 border-b border-slate-100 pb-4">
-                            {Object.entries(roleLabels).map(([role, label]) => (
-                                <button
-                                    key={role}
-                                    onClick={() => setActiveTab(role)}
-                                    className={clsx(
-                                        "px-3.5 py-2 rounded-xl text-xs font-bold transition-all border",
-                                        activeTab === role
-                                            ? "bg-indigo-600 border-indigo-600 text-white shadow-sm shadow-indigo-100"
-                                            : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                                    )}
-                                >
-                                    {label}
-                                </button>
-                            ))}
+                        <div className="overflow-x-auto scrollbar-hide mb-5 border-b border-slate-100 pb-4">
+                            <GlassTabs
+                                aria-label="选择角色提示词"
+                                size="sm"
+                                value={activeTab}
+                                onValueChange={setActiveTab}
+                                highlightClassName="bg-white"
+                                options={Object.entries(roleLabels).map(([role, label]) => ({
+                                    value: role,
+                                    label,
+                                }))}
+                            />
                         </div>
 
                         <div className="mb-5">
@@ -1044,26 +1125,31 @@ const SettingsView = () => {
 
                         <div className="flex flex-col gap-3 border-t border-slate-100 pt-6 mt-6">
                             <div className="flex gap-3">
-                                <button
+                                <GlassButton
+                                    material="tinted"
+                                    size="lg"
                                     onClick={handleSave}
-                                    className="flex-grow py-3.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-xl font-bold text-sm shadow-md shadow-indigo-200 transition-all active:scale-95"
+                                    className="flex-1 bg-indigo-600 text-white"
                                 >
                                     保存修改
-                                </button>
-                                <button
+                                </GlassButton>
+                                <GlassButton
+                                    material="clear"
+                                    size="lg"
                                     onClick={popPage}
-                                    className="px-6 py-3.5 bg-white border border-slate-200 text-slate-600 hover:border-slate-300 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-95"
                                 >
                                     取消
-                                </button>
+                                </GlassButton>
                             </div>
 
-                            <button
+                            <GlassButton
+                                material="tinted"
+                                size="md"
                                 onClick={handleRestoreDefaults}
-                                className="w-full py-3 text-xs text-red-500 hover:text-red-700 border border-dashed border-red-200 hover:border-red-300 bg-red-50/30 hover:bg-red-50/80 rounded-xl font-bold transition-all"
+                                className="w-full bg-red-500 text-white"
                             >
                                 恢复全部出厂示范提示词
-                            </button>
+                            </GlassButton>
                         </div>
                     </Card>
                 </div>

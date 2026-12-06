@@ -26,6 +26,7 @@ import PlayerCard from './PlayerCard';
 import { AutoScrollLog } from './GameLogs';
 import HumanInputPanel from './HumanInputPanel';
 import WeatherBackground from './WeatherBackground';
+import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 
 const getWeatherLabel = (weather: GameWeather, isDay: boolean) => {
     switch (weather) {
@@ -122,63 +123,41 @@ const GameRoomView = () => {
 
             {/* --- Controls Overlay --- */}
             <div className={clsx("absolute top-4 z-50", isPortrait ? "left-8" : "left-4")}>
-                <button
+                <GlassButton
                     onClick={exitGame}
-                    className={clsx(
-                        "backdrop-blur-md border shadow-sm rounded-full p-2.5 transition-all active:scale-95",
-                        isDay
-                            ? "bg-white/20 hover:bg-white/40 text-slate-700 border-white/30"
-                            : "bg-slate-800/40 hover:bg-slate-800/60 text-slate-200 border-slate-700/30"
-                    )}
+                    size="md"
+                    tint={isDay ? 0.38 : 0.28}
+                    style={{ '--glass-tint': isDay ? '#ffffff' : '#475569' } as React.CSSProperties}
+                    className="w-10 !px-0"
+                    aria-label="退出游戏"
                     title="退出游戏"
-                >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
-                </button>
+                    icon={
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    }
+                />
             </div>
 
             <div className={clsx("absolute top-4 z-50 flex items-center gap-2", isPortrait ? "right-8" : "right-4")}>
                 {/* --- Replay Perspective Switcher (Visible in Replay Mode) --- */}
                 {isReplayMode && (
-                    <div className={clsx(
-                        "backdrop-blur-md border rounded-full p-1 flex mr-2 transition-all duration-1000",
-                        isDay
-                            ? "bg-white/30 border-white/40"
-                            : "bg-slate-800/40 border-slate-700/30"
-                    )}>
-                        <button
-                            onClick={() => setPerspective('GOOD')}
-                            className={clsx(
-                                "px-3 py-1 rounded-full text-xs font-bold transition-all",
-                                perspective === 'GOOD'
-                                    ? (isDay ? "bg-white text-indigo-600 shadow-sm" : "bg-slate-700 text-white shadow-sm")
-                                    : (isDay ? "text-slate-600 hover:bg-white/50" : "text-slate-400 hover:bg-slate-800/50")
-                            )}
-                        >
-                            好人
-                        </button>
-                        <button
-                            onClick={() => setPerspective('WOLF')}
-                            className={clsx(
-                                "px-3 py-1 rounded-full text-xs font-bold transition-all",
-                                perspective === 'WOLF'
-                                    ? "bg-red-500 text-white shadow-sm"
-                                    : (isDay ? "text-slate-600 hover:bg-white/50" : "text-slate-400 hover:bg-slate-800/50")
-                            )}
-                        >
-                            狼人
-                        </button>
-                        <button
-                            onClick={() => setPerspective('GOD')}
-                            className={clsx(
-                                "px-3 py-1 rounded-full text-xs font-bold transition-all",
-                                perspective === 'GOD'
-                                    ? (isDay ? "bg-indigo-600 text-white shadow-sm" : "bg-indigo-600 text-white shadow-sm")
-                                    : (isDay ? "text-slate-600 hover:bg-white/50" : "text-slate-400 hover:bg-slate-800/50")
-                            )}
-                        >
-                            上帝
-                        </button>
-                    </div>
+                    <GlassTabs
+                        aria-label="复盘视角"
+                        size="sm"
+                        value={perspective}
+                        onValueChange={(next) => setPerspective(next)}
+                        highlightClassName={isDay ? "bg-white" : "bg-slate-200"}
+                        className={clsx(
+                            "mr-2 transition-colors duration-1000",
+                            isDay ? "bg-white/40" : "bg-slate-800/60"
+                        )}
+                        options={[
+                            { value: 'GOOD', label: '好人' },
+                            { value: 'WOLF', label: '狼人' },
+                            { value: 'GOD', label: '上帝' },
+                        ]}
+                    />
                 )}
             </div>
 
@@ -236,29 +215,29 @@ const GameRoomView = () => {
                         </div>
                         <div className="flex items-center gap-2">
                             {!isTheater && !isReplayMode && phase !== GamePhase.GAME_REVIEW && (
-                                <>
-                                    <button
-                                        onClick={() => setIsAuto(!isAuto)}
-                                        className={clsx(
-                                            "px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1.5",
-                                            isAuto 
-                                                ? "bg-emerald-500 text-white shadow-emerald-500/30" 
-                                                : (isDay ? "bg-slate-200 text-slate-600 hover:bg-slate-300" : "bg-slate-800 text-slate-300 hover:bg-slate-700")
-                                        )}
-                                    >
-                                        {isAuto ? (
-                                            <>
-                                                <svg className="w-3.5 h-3.5 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                                <span>暂停</span>
-                                            </>
+                                <GlassButton
+                                    size="sm"
+                                    material={isAuto ? "tinted" : "clear"}
+                                    tint={isDay ? 0.42 : 0.30}
+                                    style={!isAuto ? ({ '--glass-tint': isDay ? '#ffffff' : '#475569' } as React.CSSProperties) : undefined}
+                                    onClick={() => setIsAuto(!isAuto)}
+                                    className={isAuto ? "bg-emerald-500 text-white" : ""}
+                                    iconPosition="start"
+                                    icon={
+                                        isAuto ? (
+                                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
                                         ) : (
-                                            <>
-                                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                                <span>自动推进</span>
-                                            </>
-                                        )}
-                                    </button>
-                                </>
+                                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                        )
+                                    }
+                                >
+                                    {isAuto ? "暂停" : "自动推进"}
+                                </GlassButton>
                             )}
                         </div>
                     </div>

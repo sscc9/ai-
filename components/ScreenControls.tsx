@@ -1,61 +1,71 @@
 
 import React from 'react';
-import { useAtom } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { clsx } from 'clsx';
 import { isPortraitModeAtom } from '../atoms';
+import { appScreenAtom, isDaytimeAtom } from '../store';
 import { useScreenRecorder } from '../hooks/useScreenRecorder';
+import { GlassButton } from '@/components/liquid-glass';
 
 // Premium SVG Icons
 const PortraitIcon = () => (
-    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <rect x="5" y="2" width="14" height="20" rx="2" strokeWidth="2" />
         <path d="M12 18h.01" strokeWidth="3" strokeLinecap="round" />
     </svg>
 );
 
 const LandscapeIcon = () => (
-    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <rect x="2" y="5" width="20" height="14" rx="2" strokeWidth="2" />
         <path d="M18 12h.01" strokeWidth="3" strokeLinecap="round" />
     </svg>
 );
 
 const RecordIcon = () => (
-    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="9" strokeWidth="2" />
         <circle cx="12" cy="12" r="4" fill="currentColor" />
     </svg>
 );
 
 const StopIcon = () => (
-    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor" />
         <circle cx="12" cy="12" r="9" strokeWidth="2" />
     </svg>
 );
 
-const ControlButton = ({ onClick, active, children, label, danger = false }: { onClick: () => void, active?: boolean, children: React.ReactNode, label: string, danger?: boolean }) => (
-    <button
-        onClick={onClick}
-        className={clsx(
-            "group relative flex items-center justify-center w-14 h-14 rounded-2xl shadow-xl backdrop-blur-xl transition-all duration-500 ease-out transform active:scale-95",
-            active
-                ? (danger ? "bg-red-500 text-white shadow-red-500/40 ring-4 ring-red-500/20" : "bg-indigo-600 text-white shadow-indigo-600/40 ring-4 ring-indigo-600/20")
-                : "bg-white/90 text-slate-600 hover:bg-white hover:text-indigo-600 border border-slate-200/50"
-        )}
-    >
-        <div className="z-10">{children}</div>
+const ControlButton = ({ onClick, active, children, label, danger = false, isDarkBackdrop = false }: { onClick: () => void, active?: boolean, children: React.ReactNode, label: string, danger?: boolean, isDarkBackdrop?: boolean }) => (
+    <div className="group relative flex items-center justify-center">
+        <GlassButton
+            onClick={onClick}
+            size="lg"
+            material={active ? "tinted" : "clear"}
+            tint={isDarkBackdrop ? 0.30 : 0.45}
+            style={!active ? ({ '--glass-tint': isDarkBackdrop ? '#475569' : '#ffffff' } as React.CSSProperties) : undefined}
+            aria-label={label}
+            title={label}
+            className={clsx(
+                "w-12 !px-0",
+                active && (danger ? "bg-red-500 text-white" : "bg-indigo-600 text-white")
+            )}
+            icon={children}
+        />
 
         {/* Tooltip */}
         <div className="absolute right-full mr-4 px-3 py-1.5 bg-slate-900/90 text-white text-[10px] font-bold rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap backdrop-blur-md">
             {label}
         </div>
-    </button>
+    </div>
 );
 
 const ScreenControls = ({ targetId }: { targetId: string }) => {
     const [isPortrait, setIsPortrait] = useAtom(isPortraitModeAtom);
+    const screen = useAtomValue(appScreenAtom);
+    const isDay = useAtomValue(isDaytimeAtom);
     const { isRecording, startRecording, stopRecording } = useScreenRecorder();
+    const isDarkBackdrop = isPortrait || (screen === 'GAME' && !isDay);
 
     // Device detection: Hide on mobile/tablets
     const isMobile = typeof window !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -85,6 +95,7 @@ const ScreenControls = ({ targetId }: { targetId: string }) => {
                 <ControlButton
                     onClick={() => setIsPortrait(!isPortrait)}
                     active={isPortrait}
+                    isDarkBackdrop={isDarkBackdrop}
                     label={isPortrait ? "切换至桌面横屏" : "切换至手机竖屏"}
                 >
                     {isPortrait ? <LandscapeIcon /> : <PortraitIcon />}
@@ -94,6 +105,7 @@ const ScreenControls = ({ targetId }: { targetId: string }) => {
                     onClick={handleRecordClick}
                     active={isRecording}
                     danger={true}
+                    isDarkBackdrop={isDarkBackdrop}
                     label={isRecording ? "停止大片录制" : "开启 4K 画质录制"}
                 >
                     {isRecording ? <StopIcon /> : <RecordIcon />}

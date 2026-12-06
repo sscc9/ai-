@@ -1,0 +1,642 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { clsx } from 'clsx';
+
+interface LiquidGlassDigitProps {
+    text: string;
+    imgEl: HTMLImageElement | null;
+    imgLoaded: boolean;
+    isSpeaking: boolean;
+    isPortrait: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Exact 1D Squared Euclidean Distance Transform (Felzenszwalb & Huttenlocher)
+// Runs in O(n), producing exact floating-point distances for artifact-free
+// glass surface normals and smooth bevel curvature.
+// ---------------------------------------------------------------------------
+const INF = 1e12;
+
+function edt1d(f: Float32Array, d: Float32Array, v: Int32Array, z: Float32Array, n: number) {
+    let k = 0;
+    v[0] = 0;
+    z[0] = -INF;
+    z[1] = INF;
+    for (let q = 1; q < n; q++) {
+        let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+        while (s <= z[k]) {
+            k--;
+            s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+        }
+        k++;
+        v[k] = q;
+        z[k] = s;
+        z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+        while (z[k + 1] < q) k++;
+        const dx = q - v[k];
+        d[q] = dx * dx + f[v[k]];
+    }
+}
+
+function edt2d(grid: Float32Array, w: number, h: number) {
+    const maxDim = Math.max(w, h);
+    const f = new Float32Array(maxDim);
+    const d = new Float32Array(maxDim);
+    const v = new Int32Array(maxDim);
+    const z = new Float32Array(maxDim + 1);
+
+    // Transform columns
+    for (let x = 0; x < w; x++) {
+        for (let y = 0; y < h; y++) f[y] = grid[y * w + x];
+        edt1d(f, d, v, z, h);
+        for (let y = 0; y < h; y++) grid[y * w + x] = d[y];
+    }
+    // Transform rows
+    for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) f[x] = grid[row + x];
+        edt1d(f, d, v, z, w);
+        for (let x = 0; x < w; x++) grid[row + x] = Math.sqrt(d[x]);
+    }
+}
+
+const SDF_SIZE = 192;
+const MAX_SDF_DIST = 26.0;
+
+/**
+ * Rasterizes a digit ("1".."12") into an RGBA8 texture:
+ *  - R: signed distance field (0.5 = edge, < 0.5 inside, > 0.5 outside)
+ *  - G: smooth liquid-bevel surface gradient X (0.5 + 0.5 * gx)
+ *  - B: smooth liquid-bevel surface gradient Y (0.5 + 0.5 * gy)
+ *  - A: native anti-aliased glyph coverage from Canvas2D
+ */
+function buildGlyphSdfData(text: string): Uint8Array {
+    const size = SDF_SIZE;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Tight, bold, iOS Lock-Screen style numeral sizing.
+    // Slightly narrower font size for 2-digit numbers (10, 11, 12) so they fit cleanly inside the circle.
+    const isTwoDigits = text.length > 1;
+    const fontSize = isTwoDigits ? Math.round(size * 0.54) : Math.round(size * 0.74);
+    ctx.font = `900 ${fontSize}px "SF Pro Rounded", "SF Pro Display", "Inter", system-ui, -apple-system, sans-serif`;
+
+    // Measure actual glyph bounds to optically center the digit vertically inside the circle
+    const metrics = ctx.measureText(text);
+    const ascent = metrics.actualBoundingBoxAscent || fontSize * 0.36;
+    const descent = metrics.actualBoundingBoxDescent || fontSize * 0.36;
+    const opticalY = size / 2 + (ascent - descent) * 0.5;
+
+    if (isTwoDigits) {
+        ctx.save();
+        ctx.translate(size / 2, opticalY);
+        ctx.scale(0.88, 1.0);
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+    } else {
+        ctx.fillText(text, size / 2, opticalY);
+    }
+
+    const img = ctx.getImageData(0, 0, size, size).data;
+    const n = size * size;
+    const outside = new Float32Array(n);
+    const inside = new Float32Array(n);
+
+    for (let i = 0; i < n; i++) {
+        const a = img[i * 4 + 3] / 255;
+        if (a >= 0.5) {
+            outside[i] = 0;
+            inside[i] = INF;
+        } else {
+            outside[i] = INF;
+            inside[i] = 0;
+        }
+    }
+
+    edt2d(outside, size, size);
+    edt2d(inside, size, size);
+
+    // Combine into signed distance: negative inside, positive outside
+    const sdf = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        // Sub-pixel edge adjustment using alpha coverage
+        const a = img[i * 4 + 3] / 255;
+        const d = outside[i] - inside[i];
+        sdf[i] = a > 0 && a < 1 ? 0.5 - a : d;
+    }
+
+    // Smooth passes on a copy of the SDF so bevel normals transition seamlessly to (0,0) along the stroke medial axis
+    const smoothSdf = new Float32Array(n);
+    const smoothTmp = new Float32Array(n);
+    smoothSdf.set(sdf);
+    for (let pass = 0; pass < 4; pass++) {
+        for (let y = 0; y < size; y++) {
+            const ym = Math.max(0, y - 1) * size;
+            const y0 = y * size;
+            const yp = Math.min(size - 1, y + 1) * size;
+            for (let x = 0; x < size; x++) {
+                const xm = Math.max(0, x - 1);
+                const xp = Math.min(size - 1, x + 1);
+                smoothTmp[y0 + x] =
+                    (smoothSdf[ym + xm] + smoothSdf[ym + x] * 2 + smoothSdf[ym + xp] +
+                        smoothSdf[y0 + xm] * 2 + smoothSdf[y0 + x] * 4 + smoothSdf[y0 + xp] * 2 +
+                        smoothSdf[yp + xm] + smoothSdf[yp + x] * 2 + smoothSdf[yp + xp]) / 16;
+            }
+        }
+        smoothSdf.set(smoothTmp);
+    }
+
+    const out = new Uint8Array(n * 4);
+    for (let y = 0; y < size; y++) {
+        const ym = Math.max(0, y - 1) * size;
+        const y0 = y * size;
+        const yp = Math.min(size - 1, y + 1) * size;
+        for (let x = 0; x < size; x++) {
+            const xm = Math.max(0, x - 1);
+            const xp = Math.min(size - 1, x + 1);
+            const idx = y0 + x;
+
+            // Outward gradient: ~1.0 at the stroke edge, smoothly decaying to 0.0 along the medial axis (no 180-deg flip!)
+            const gx = (smoothSdf[y0 + xp] - smoothSdf[y0 + xm]) * 0.5;
+            const gy = (smoothSdf[yp + x] - smoothSdf[ym + x]) * 0.5;
+            const len = Math.hypot(gx, gy);
+            const normDiv = Math.max(len, 1.0);
+            const nx = Math.max(-1, Math.min(1, gx / normDiv));
+            const ny = Math.max(-1, Math.min(1, gy / normDiv));
+
+            const sdNorm = Math.max(0, Math.min(1, 0.5 + sdf[idx] / MAX_SDF_DIST));
+            const o = idx * 4;
+            out[o] = Math.round(sdNorm * 255);
+            out[o + 1] = Math.round((0.5 + 0.5 * nx) * 255);
+            out[o + 2] = Math.round((0.5 + 0.5 * ny) * 255);
+            out[o + 3] = img[o + 3];
+        }
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Shared Singleton WebGL2 Liquid Glass Digit Renderer
+// Uses 1 offscreen WebGL2 context for all 9–12 players to avoid hitting
+// browser WebGL context limits while keeping 60fps cursor-reactive glints.
+// ---------------------------------------------------------------------------
+const VERT_SRC = `#version 300 es
+precision highp float;
+const vec2 POS[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+out vec2 v_uv;
+void main() {
+    vec2 p = POS[gl_VertexID];
+    gl_Position = vec4(p, 0.0, 1.0);
+    v_uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+}
+`;
+
+const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 v_uv;
+out vec4 outColor;
+
+uniform sampler2D u_photo;
+uniform sampler2D u_sdf;
+uniform vec2 u_photoCoverScale; // object-fit: cover scale factor
+uniform vec2 u_lightDir;        // normalized cursor-influenced light offset (-1..1)
+uniform float u_speaking;       // 0.0 normal crystal, 1.0 warm amber liquid crystal
+
+vec3 samplePhoto(vec2 uv, float lod) {
+    // Map [0..1] card UV into object-fit: cover photo UV
+    vec2 puv = (uv - 0.5) * u_photoCoverScale + 0.5;
+    puv = clamp(puv, 0.002, 0.998);
+    return textureLod(u_photo, puv, lod).rgb;
+}
+
+vec3 adjustSat(vec3 c, float sat) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return mix(vec3(l), c, sat);
+}
+
+void main() {
+    vec4 s = texture(u_sdf, v_uv);
+    float dPx = (s.r - 0.5) * ${MAX_SDF_DIST.toFixed(1)}; // < 0 inside glyph, > 0 outside
+    // Keep raw smooth gradient magnitude so medial axis naturally flattens to (0,0) without any flip
+    vec2 grad = s.gb * 2.0 - 1.0;
+
+    // Anti-aliased glyph alpha mask (combines crisp canvas coverage & smooth SDF)
+    float mask = smoothstep(0.65, -0.55, dPx);
+    mask = max(mask, s.a * smoothstep(1.2, -0.2, dPx));
+
+    // Soft elevated contact drop shadow outside the glass digit
+    vec4 sShadow = texture(u_sdf, v_uv - vec2(0.0, 0.022));
+    float dShadowPx = (sShadow.r - 0.5) * ${MAX_SDF_DIST.toFixed(1)};
+    float shadowAlpha = smoothstep(10.0, -1.5, dShadowPx) * 0.40 * (1.0 - mask);
+
+    if (mask < 0.004) {
+        if (shadowAlpha < 0.003) discard;
+        outColor = vec4(0.0, 0.0, 0.0, shadowAlpha);
+        return;
+    }
+
+    // Distance inside stroke (positive inside)
+    float inset = max(0.0, -dPx);
+    float bevelW = 8.5; // Crisp outer liquid-glass bevel; interior stays smooth and crystal-clear
+    float bevelMask = smoothstep(bevelW, 0.0, inset);
+    float slope = pow(bevelMask, 1.35);
+
+    // Smooth 3D convex surface normal: curved at the rim, calm & flat in the center of the stroke
+    vec2 xyTilt = grad * slope * 0.88;
+    float tiltSq = min(dot(xyTilt, xyTilt), 0.86);
+    vec3 N = normalize(vec3(xyTilt, sqrt(1.0 - tiltSq)));
+
+    // --- 1. Clean Physical Lens Refraction (subtle prism on outer rim only, zero center rainbow) ---
+    vec2 centerMagnify = (v_uv - 0.5) * -0.042 * (1.0 - bevelMask * 0.5);
+    vec2 refractBase = -xyTilt * 0.044 + centerMagnify;
+
+    // Very subtle optical dispersion restricted strictly to the steep outer rim
+    float disp = 0.038 * bevelMask;
+    float blurLod = mix(0.45, 1.25, bevelMask);
+
+    float rCol = samplePhoto(v_uv + refractBase * (1.0 + disp), blurLod).r;
+    float gCol = samplePhoto(v_uv + refractBase, blurLod).g;
+    float bCol = samplePhoto(v_uv + refractBase * (1.0 - disp), blurLod).b;
+    vec3 refracted = vec3(rCol, gCol, bCol);
+
+    // Gentle chroma boost for clean crystal clarity
+    refracted = adjustSat(refracted, 1.12);
+    float bgLum = dot(refracted, vec3(0.299, 0.587, 0.114));
+
+    // --- 2. Pure Apple Liquid Glass Body Tint ---
+    float skyGrad = smoothstep(0.88, 0.05, v_uv.y);
+    vec3 crystalTint = mix(vec3(0.97, 0.99, 1.0), vec3(1.0, 0.88, 0.52), u_speaking);
+    // Slightly higher milky-clear lift on dark photos so digits always read effortlessly
+    vec3 glassBody = mix(refracted, crystalTint, 0.16 + 0.14 * skyGrad + 0.10 * (1.0 - bgLum));
+
+    // Delicate inner glass thickness shadow right behind the rim
+    float darkBevel = smoothstep(3.8, 1.2, inset) * smoothstep(0.0, 1.2, inset) * 0.14;
+    glassBody *= (1.0 - darkBevel);
+
+    // --- 3. Fresnel Rim + Dual Specular Glints ---
+    float fresnel = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0);
+
+    vec3 L1 = normalize(vec3(-0.55 + u_lightDir.x * 0.32, -0.78 + u_lightDir.y * 0.25, 0.55));
+    vec3 L2 = normalize(vec3(0.58 - u_lightDir.x * 0.22, 0.72 - u_lightDir.y * 0.18, 0.48));
+    vec3 V = vec3(0.0, 0.0, 1.0);
+
+    vec3 H1 = normalize(L1 + V);
+    vec3 H2 = normalize(L2 + V);
+
+    float spec1 = pow(max(dot(N, H1), 0.0), 28.0);
+    float spec2 = pow(max(dot(N, H2), 0.0), 18.0);
+    float broadSheen = pow(max(dot(N, H1), 0.0), 6.0) * 0.16;
+
+    // Crisp glass edge highlight along the outermost bevel
+    float rimEdge = smoothstep(2.8, 0.2, inset);
+    vec2 edgeDir = length(grad) > 0.01 ? normalize(grad) : vec2(0.0, -1.0);
+    float rimDirectional = 0.48 + 0.52 * clamp(dot(edgeDir, normalize(vec2(-0.6 + u_lightDir.x * 0.3, -0.8 + u_lightDir.y * 0.25))) * 0.5 + 0.5, 0.0, 1.0);
+    float rimEcho = smoothstep(2.4, 0.2, inset) * clamp(dot(edgeDir, normalize(vec2(0.6, 0.8))), 0.0, 1.0);
+
+    vec3 specColor = mix(vec3(1.0, 1.0, 1.0), vec3(1.0, 0.93, 0.68), u_speaking);
+    vec3 causticColor = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.78, 0.28), u_speaking);
+
+    vec3 col = glassBody;
+    col += causticColor * (0.08 * smoothstep(0.35, 0.95, v_uv.y) * (1.0 - bevelMask * 0.5));
+    col += specColor * broadSheen;
+    col += specColor * fresnel * 0.42;
+    col += specColor * (spec1 * 0.85 + spec2 * 0.42);
+    col += specColor * (rimEdge * rimDirectional * 0.64 + rimEcho * 0.30);
+
+    col = clamp(col, 0.0, 1.0);
+
+    float outAlpha = mask + shadowAlpha * (1.0 - mask);
+    vec3 finalRgb = (col * mask) / max(outAlpha, 0.0001);
+    outColor = vec4(finalRgb, outAlpha);
+}
+`;
+
+interface DigitView {
+    canvas: HTMLCanvasElement;
+    ctx: CanvasRenderingContext2D;
+    text: string;
+    imgEl: HTMLImageElement | null;
+    isSpeaking: boolean;
+    onReady: () => void;
+    ready: boolean;
+}
+
+class LiquidGlassDigitEngine {
+    private glCanvas: HTMLCanvasElement;
+    private gl: WebGL2RenderingContext;
+    private program: WebGLProgram;
+    private vao: WebGLVertexArrayObject;
+    private uPhoto: WebGLUniformLocation | null;
+    private uSdf: WebGLUniformLocation | null;
+    private uPhotoCoverScale: WebGLUniformLocation | null;
+    private uLightDir: WebGLUniformLocation | null;
+    private uSpeaking: WebGLUniformLocation | null;
+
+    private sdfTextures = new Map<string, WebGLTexture>();
+    private photoTextures = new WeakMap<HTMLImageElement, { tex: WebGLTexture; src: string; coverX: number; coverY: number }>();
+    private views = new Set<DigitView>();
+    private rafId: number | null = null;
+    private pointerX = 0.5;
+    private pointerY = 0.35;
+    private hasPointer = false;
+
+    constructor() {
+        this.glCanvas = document.createElement('canvas');
+        this.glCanvas.width = 256;
+        this.glCanvas.height = 256;
+        const gl = this.glCanvas.getContext('webgl2', {
+            alpha: true,
+            antialias: false,
+            premultipliedAlpha: false,
+            preserveDrawingBuffer: true,
+        });
+        if (!gl) throw new Error('WebGL2 unavailable');
+        this.gl = gl;
+
+        const vs = this.compile(gl.VERTEX_SHADER, VERT_SRC);
+        const fs = this.compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+        const prog = gl.createProgram()!;
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            throw new Error(gl.getProgramInfoLog(prog) || 'Shader link failed');
+        }
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        this.program = prog;
+        this.vao = gl.createVertexArray()!;
+
+        this.uPhoto = gl.getUniformLocation(prog, 'u_photo');
+        this.uSdf = gl.getUniformLocation(prog, 'u_sdf');
+        this.uPhotoCoverScale = gl.getUniformLocation(prog, 'u_photoCoverScale');
+        this.uLightDir = gl.getUniformLocation(prog, 'u_lightDir');
+        this.uSpeaking = gl.getUniformLocation(prog, 'u_speaking');
+
+        if (typeof window !== 'undefined') {
+            window.addEventListener('pointermove', this.onPointerMove, { passive: true });
+        }
+    }
+
+    private compile(type: number, src: string): WebGLShader {
+        const gl = this.gl;
+        const sh = gl.createShader(type)!;
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
+        }
+        return sh;
+    }
+
+    private onPointerMove = (e: PointerEvent) => {
+        this.pointerX = e.clientX;
+        this.pointerY = e.clientY;
+        this.hasPointer = true;
+        this.scheduleRender();
+    };
+
+    private getSdfTexture(text: string): WebGLTexture {
+        let tex = this.sdfTextures.get(text);
+        if (tex) return tex;
+
+        const gl = this.gl;
+        const pixels = buildGlyphSdfData(text);
+        tex = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SDF_SIZE, SDF_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        this.sdfTextures.set(text, tex);
+        return tex;
+    }
+
+    private getPhotoTexture(img: HTMLImageElement): { tex: WebGLTexture; coverX: number; coverY: number } | null {
+        if (!img.complete || img.naturalWidth === 0 || img.naturalHeight === 0) return null;
+        const existing = this.photoTextures.get(img);
+        if (existing && existing.src === img.currentSrc) return existing;
+
+        const gl = this.gl;
+        const tex = existing?.tex ?? gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+        try {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+            gl.generateMipmap(gl.TEXTURE_2D);
+        } catch {
+            // Cross-origin image tainted or not readable
+            return null;
+        }
+
+        const aspect = img.naturalWidth / img.naturalHeight;
+        // Square container object-fit: cover mapping
+        const coverX = aspect > 1 ? 1 / aspect : 1;
+        const coverY = aspect < 1 ? aspect : 1;
+        const entry = { tex, src: img.currentSrc, coverX, coverY };
+        this.photoTextures.set(img, entry);
+        return entry;
+    }
+
+    public add(view: DigitView) {
+        this.views.add(view);
+        this.scheduleRender();
+    }
+
+    public remove(view: DigitView) {
+        this.views.delete(view);
+    }
+
+    public scheduleRender() {
+        if (this.rafId !== null) return;
+        this.rafId = requestAnimationFrame(() => {
+            this.rafId = null;
+            this.renderAll();
+        });
+    }
+
+    private renderAll() {
+        const gl = this.gl;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        gl.useProgram(this.program);
+        gl.bindVertexArray(this.vao);
+
+        for (const view of this.views) {
+            const { canvas, ctx, imgEl, text, isSpeaking } = view;
+            if (!imgEl) continue;
+
+            const rect = canvas.getBoundingClientRect();
+            const layoutW = canvas.offsetWidth || rect.width;
+            const layoutH = canvas.offsetHeight || rect.height;
+            if (layoutW < 4 || layoutH < 4) continue;
+
+            const photo = this.getPhotoTexture(imgEl);
+            if (!photo) continue;
+
+            const targetW = Math.min(256, Math.max(48, Math.round(layoutW * dpr)));
+            const targetH = Math.min(256, Math.max(48, Math.round(layoutH * dpr)));
+
+            if (this.glCanvas.width !== targetW || this.glCanvas.height !== targetH) {
+                this.glCanvas.width = targetW;
+                this.glCanvas.height = targetH;
+            }
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+            }
+
+            // Compute subtle cursor-reactive light tilt relative to this card center
+            let lx = 0;
+            let ly = 0;
+            if (this.hasPointer) {
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                lx = Math.max(-1, Math.min(1, (this.pointerX - cx) / 260));
+                ly = Math.max(-1, Math.min(1, (this.pointerY - cy) / 260));
+            }
+
+            gl.viewport(0, 0, targetW, targetH);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, photo.tex);
+            gl.uniform1i(this.uPhoto, 0);
+
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, this.getSdfTexture(text));
+            gl.uniform1i(this.uSdf, 1);
+
+            gl.uniform2f(this.uPhotoCoverScale, photo.coverX, photo.coverY);
+            gl.uniform2f(this.uLightDir, lx, ly);
+            gl.uniform1f(this.uSpeaking, isSpeaking ? 1.0 : 0.0);
+
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+            ctx.clearRect(0, 0, targetW, targetH);
+            ctx.drawImage(this.glCanvas, 0, 0, targetW, targetH);
+
+            if (!view.ready) {
+                view.ready = true;
+                view.onReady();
+            }
+        }
+    }
+}
+
+let sharedEngine: LiquidGlassDigitEngine | null = null;
+let engineFailed = false;
+
+function getDigitEngine(): LiquidGlassDigitEngine | null {
+    if (engineFailed) return null;
+    if (sharedEngine) return sharedEngine;
+    try {
+        sharedEngine = new LiquidGlassDigitEngine();
+        return sharedEngine;
+    } catch {
+        engineFailed = true;
+        return null;
+    }
+}
+
+export const LiquidGlassDigit: React.FC<LiquidGlassDigitProps> = ({
+    text,
+    imgEl,
+    imgLoaded,
+    isSpeaking,
+    isPortrait,
+}) => {
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const [glReady, setGlReady] = useState(false);
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas || !imgLoaded || !imgEl) return;
+        const ctx = canvas.getContext('2d');
+        const engine = getDigitEngine();
+        if (!ctx || !engine) return;
+
+        const view: DigitView = {
+            canvas,
+            ctx,
+            text,
+            imgEl,
+            isSpeaking,
+            ready: false,
+            onReady: () => setGlReady(true),
+        };
+
+        engine.add(view);
+        const ro = new ResizeObserver(() => engine.scheduleRender());
+        ro.observe(canvas);
+
+        return () => {
+            ro.disconnect();
+            engine.remove(view);
+        };
+    }, [text, imgEl, imgLoaded, isSpeaking]);
+
+    return (
+        <div className="absolute inset-0 flex items-center justify-center z-30 pointer-events-none select-none">
+            {/* WebGL2 True Refracting Liquid Glass Numeral Canvas */}
+            <canvas
+                ref={canvasRef}
+                aria-hidden="true"
+                className={clsx(
+                    'w-full h-full transition-opacity duration-200',
+                    glReady ? 'opacity-100' : 'opacity-0'
+                )}
+            />
+
+            {/* Screen-reader accessible label + seamless fallback before WebGL2 paints or if unavailable */}
+            <span className="sr-only">{text}</span>
+            {!glReady && (
+                <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
+                    <span
+                        className={clsx(
+                            'absolute font-black tracking-tighter leading-none text-black/30 blur-[2px] translate-y-[1px]',
+                            isPortrait ? 'text-6xl' : 'text-5xl sm:text-6xl md:text-7xl lg:text-8xl'
+                        )}
+                    >
+                        {text}
+                    </span>
+                    <span
+                        className={clsx(
+                            'relative font-black tracking-tighter leading-none text-transparent bg-clip-text',
+                            isPortrait ? 'text-6xl' : 'text-5xl sm:text-6xl md:text-7xl lg:text-8xl',
+                            isSpeaking
+                                ? 'bg-gradient-to-b from-amber-100/90 via-amber-200/20 to-amber-500/10'
+                                : 'bg-gradient-to-b from-white/95 via-white/15 to-white/25'
+                        )}
+                        style={{
+                            WebkitTextStroke: isSpeaking
+                                ? '1px rgba(253, 224, 71, 0.55)'
+                                : '1px rgba(255, 255, 255, 0.55)',
+                        }}
+                    >
+                        {text}
+                    </span>
+                </div>
+            )}
+        </div>
+    );
+};
+
+export default LiquidGlassDigit;
