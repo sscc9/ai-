@@ -7,7 +7,6 @@ import { appScreenAtom, isPortraitModeAtom } from './store';
 import HomeView from './components/HomeView';
 import GameRoomView from './components/GameRoomView';
 import SettingsView from './components/SettingsView';
-import AgentView from './components/AgentView';
 import HistoryView from './components/HistoryView';
 import ScreenControls from './components/ScreenControls';
 import StateHydrator from './components/StateHydrator';
@@ -30,8 +29,6 @@ const App = () => {
                 return <GameRoomView />;
             case 'SETTINGS':
                 return <SettingsView />;
-            case 'AGENT':
-                return <AgentView />;
             case 'HISTORY':
                 return <HistoryView />;
             case 'TTS':

@@ -2,7 +2,7 @@ import { atom, type WritableAtom, type PrimitiveAtom } from 'jotai';
 import { atomWithStorage, loadable } from 'jotai/utils';
 import { get as idbGetVal, set as idbSetVal, del as idbDelVal } from 'idb-keyval';
 import {
-    GameConfig, GamePhase, Player, GameLog, GameSnapshot, GodState, AgentMessage,
+    GameConfig, GamePhase, Player, GameLog, GameSnapshot, GodState,
     PRESETS, DEFAULT_ROLE_PROMPTS, DEFAULT_PHASE_PROMPTS, TimelineEvent,
     TTSPreset, ActorProfile, GameArchive, LLMPreset, GlobalApiConfig, Role, PlayerStatus, ROLE_INFO,
     Perspective, LLMProviderConfig, EdgeVoice, TTSState
@@ -23,7 +23,7 @@ const idbStorage = {
 };
 
 // --- State Atoms ---
-export const appScreenAtom = atom<'HOME' | 'GAME' | 'SETTINGS' | 'AGENT' | 'HISTORY' | 'TTS'>('HOME');
+export const appScreenAtom = atom<'HOME' | 'GAME' | 'SETTINGS' | 'HISTORY' | 'TTS'>('HOME');
 
 export const gameConfigAtom = atom<GameConfig>({
     playerCount: 9,
@@ -117,9 +117,6 @@ export const logsAtom = atom<GameLog[]>([]);
 export const gameHistoryAtom = atom<GameSnapshot[]>([]);
 export const speakingQueueAtom = atom<number[]>([]);
 export const currentSpeakerIdAtom = atom<number | null>(null) as PrimitiveAtom<number | null>;
-export const agentMessagesAtom = atom<AgentMessage[]>([
-    { id: 'welcome', role: 'model', content: '你好！我是狼人杀上帝助手。我可以协助你控制游戏流程。', timestamp: Date.now() }
-]);
 
 // --- TTS Atoms ---
 export const ttsStateAtom = atomWithStorage<TTSState>('werewolf-ttsState', {

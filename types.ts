@@ -234,14 +234,6 @@ export interface GameConfig {
     hasSheriff?: boolean;
 }
 
-// Agent Chat Types
-export interface AgentMessage {
-    id: string;
-    role: 'user' | 'model';
-    content: string;
-    timestamp: number;
-}
-
 // Snapshot for replay (State restoration)
 export interface GameSnapshot {
     phase: GamePhase;
