@@ -8,11 +8,91 @@ export class AudioService {
     private static instance: AudioService;
     private currentAudio: HTMLAudioElement | null = null;
 
+    // Web Audio API real-time speech amplitude analyzer (optional, zero-impact fallback)
+    private audioCtx: AudioContext | null = null;
+    private analyser: AnalyserNode | null = null;
+    private sourceNode: MediaElementAudioSourceNode | null = null;
+    private timeDomainData: Uint8Array<ArrayBuffer> | null = null;
+    private isAudioPlaying = false;
+
     // Concurrency Control
     private playbackId = 0;
     private currentResolve: (() => void) | null = null;
 
-    private constructor() { }
+    private constructor() {
+        if (typeof window !== 'undefined') {
+            const unlock = () => {
+                this.ensureAudioContext(true);
+            };
+            window.addEventListener('pointerdown', unlock, { passive: true });
+            window.addEventListener('keydown', unlock, { passive: true });
+        }
+    }
+
+    private ensureAudioContext(resumeIfSuspended = false): AudioContext | null {
+        if (typeof window === 'undefined') return null;
+        try {
+            if (!this.audioCtx) {
+                const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+                if (!AudioCtx) return null;
+                this.audioCtx = new AudioCtx();
+                this.analyser = this.audioCtx.createAnalyser();
+                this.analyser.fftSize = 256;
+                this.analyser.smoothingTimeConstant = 0.72;
+                this.analyser.connect(this.audioCtx.destination);
+                this.timeDomainData = new Uint8Array(new ArrayBuffer(this.analyser.fftSize));
+            }
+            if (resumeIfSuspended && this.audioCtx.state === 'suspended') {
+                this.audioCtx.resume().catch(() => { });
+            }
+            return this.audioCtx;
+        } catch {
+            return null;
+        }
+    }
+
+    private attachAnalyser(audio: HTMLAudioElement) {
+        this.detachAnalyser();
+        const ctx = this.ensureAudioContext(true);
+        // Only hijack <audio> output when AudioContext is already unlocked/running so playback never silences on iOS Safari
+        if (!ctx || !this.analyser || ctx.state !== 'running') return;
+        try {
+            this.sourceNode = ctx.createMediaElementSource(audio);
+            this.sourceNode.connect(this.analyser);
+        } catch {
+            this.sourceNode = null;
+        }
+    }
+
+    private detachAnalyser() {
+        if (this.sourceNode) {
+            try {
+                this.sourceNode.disconnect();
+            } catch { }
+            this.sourceNode = null;
+        }
+    }
+
+    /**
+     * Returns live normalized TTS speech energy (0..1) if TTS audio is currently playing
+     * and the Web Audio analyser is attached; returns -1 when no live audio stream is active
+     * so callers can seamlessly fall back to a natural synthetic cadence.
+     */
+    public getLiveSpeechEnergy(): number {
+        if (!this.isAudioPlaying || !this.analyser || !this.sourceNode || !this.timeDomainData) {
+            return -1;
+        }
+        this.analyser.getByteTimeDomainData(this.timeDomainData);
+        let sumSq = 0;
+        const buf = this.timeDomainData;
+        for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128;
+            sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / buf.length);
+        // Map typical speech RMS (0.01..0.24) into expressive 0..1 curve
+        return Math.min(1, Math.max(0, (rms - 0.008) * 5.2));
+    }
 
     public static getInstance(): AudioService {
         if (!AudioService.instance) {
@@ -157,12 +237,16 @@ export class AudioService {
                 audio.playbackRate = playbackSpeed;
                 this.currentAudio = audio;
                 this.currentResolve = resolve;
+                this.attachAnalyser(audio);
 
                 audio.onplay = () => {
+                    this.isAudioPlaying = true;
                     if (onPlayStart) onPlayStart();
                 };
 
                 audio.onended = () => {
+                    this.isAudioPlaying = false;
+                    this.detachAnalyser();
                     URL.revokeObjectURL(url);
                     if (this.currentAudio === audio) {
                         this.currentAudio = null;
@@ -173,6 +257,8 @@ export class AudioService {
                 };
 
                 audio.onerror = (e) => {
+                    this.isAudioPlaying = false;
+                    this.detachAnalyser();
                     console.error("Audio Playback Error", e);
                     URL.revokeObjectURL(url);
                     if (this.currentAudio === audio) {
@@ -183,6 +269,8 @@ export class AudioService {
                 };
 
                 audio.play().catch(e => {
+                    this.isAudioPlaying = false;
+                    this.detachAnalyser();
                     console.warn("Autoplay blocked or error", e);
                     resolve();
                 });
@@ -196,6 +284,8 @@ export class AudioService {
 
     public stop() {
         this.playbackId++;
+        this.isAudioPlaying = false;
+        this.detachAnalyser();
 
         if (this.currentAudio) {
             this.currentAudio.pause();
