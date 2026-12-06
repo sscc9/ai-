@@ -132,6 +132,10 @@ export function RangeSlider({
       const { lens, x } = glassCenter()
       return {
         ...lens,
+        // Keep a crisp iOS-style drop shadow on the resting pill so it stays distinct on white cards.
+        shadowOpacity: Math.max(lens.shadowOpacity, 0.28),
+        shadowSoftness: Math.min(lens.shadowSoftness, 16),
+        shadowOffset: Math.min(lens.shadowOffset, 10),
         x: MARGIN.x + x,
         y: MARGIN.top,
         stretchX: 1 + Math.abs(s.stretch),
@@ -139,7 +143,7 @@ export function RangeSlider({
         shiftX: s.stretch * -60,
         // The resting thumb is a white pill in both themes; it turns to glass only while held.
         frostCenter: '#ffffff',
-        frostEdge: '#e9ebef',
+        frostEdge: '#cbd5e1',
       }
     },
   })

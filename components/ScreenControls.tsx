@@ -42,7 +42,7 @@ const ControlButton = ({ onClick, active, children, label, danger = false, isDar
             onClick={onClick}
             size="lg"
             material={active ? "tinted" : "clear"}
-            tint={isDarkBackdrop ? 0.30 : 0.45}
+            tint={isDarkBackdrop ? 0.30 : 0.30}
             style={!active ? ({ '--glass-tint': isDarkBackdrop ? '#475569' : '#ffffff' } as React.CSSProperties) : undefined}
             aria-label={label}
             title={label}

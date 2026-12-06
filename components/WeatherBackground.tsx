@@ -9,9 +9,47 @@ import { GamePhase } from '../types';
 let rainAudio: HTMLAudioElement | null = null;
 let thunderAudio: HTMLAudioElement | null = null;
 let rainFadeInterval: ReturnType<typeof setInterval> | null = null;
+let thunderFadeInterval: ReturnType<typeof setInterval> | null = null;
 
 const RAIN_FADE_DURATION = 1500; // 1.5s fade in/out
+const THUNDER_FADE_DURATION = 1200; // 1.2s smooth fade out on day transition
 const RAIN_FADE_STEP = 30; // ms per step
+
+const stopThunderFade = () => {
+    if (thunderFadeInterval) {
+        clearInterval(thunderFadeInterval);
+        thunderFadeInterval = null;
+    }
+};
+
+const fadeOutThunder = (durationMs = THUNDER_FADE_DURATION) => {
+    stopThunderFade();
+    if (!thunderAudio || thunderAudio.paused) return;
+
+    if (durationMs <= 0 || thunderAudio.volume <= 0.001) {
+        thunderAudio.volume = 0;
+        thunderAudio.pause();
+        thunderAudio.currentTime = 0;
+        return;
+    }
+
+    const steps = Math.max(1, durationMs / RAIN_FADE_STEP);
+    const volumeDecrement = thunderAudio.volume / steps;
+    thunderFadeInterval = setInterval(() => {
+        if (!thunderAudio || thunderAudio.paused) {
+            stopThunderFade();
+            return;
+        }
+        const newVol = Math.max(thunderAudio.volume - volumeDecrement, 0);
+        thunderAudio.volume = newVol;
+        if (newVol <= 0.001) {
+            thunderAudio.volume = 0;
+            thunderAudio.pause();
+            thunderAudio.currentTime = 0;
+            stopThunderFade();
+        }
+    }, RAIN_FADE_STEP);
+};
 
 const WeatherBackground: React.FC = () => {
     const phase = useAtomValue(gamePhaseAtom);
@@ -24,6 +62,8 @@ const WeatherBackground: React.FC = () => {
     const lastPhaseRef = useRef<GamePhase | null>(null);
     const bgmEnabled = globalConfig.bgmEnabled !== false;
     const bgmVolume = globalConfig.bgmVolume ?? 0.2;
+    const bgmVolumeRef = useRef(bgmVolume);
+    bgmVolumeRef.current = bgmVolume;
 
 
     // Roll for new weather only on day/night transitions
@@ -122,7 +162,12 @@ const WeatherBackground: React.FC = () => {
         const isGameScreen = screen === 'GAME';
         if (weather !== GameWeather.THUNDERSTORM || !isGameScreen || isDay) {
             setIsLightningFlashing(false);
+            fadeOutThunder(isDay ? THUNDER_FADE_DURATION : 300);
             return;
+        }
+
+        if (!bgmEnabled) {
+            fadeOutThunder(300);
         }
 
         let lightningTimeout: NodeJS.Timeout;
@@ -153,11 +198,12 @@ const WeatherBackground: React.FC = () => {
             if (bgmEnabled) {
                 const distanceDelay = 600 + Math.random() * 1200; // 0.6s to 1.8s delay
                 thunderPlayTimeout = setTimeout(() => {
+                    stopThunderFade();
                     if (!thunderAudio) {
                         thunderAudio = new Audio('/bgm/thunder.mp3');
                     }
                     // Random volume representing proximity of thunder strike
-                    thunderAudio.volume = (0.4 + Math.random() * 0.5) * bgmVolume;
+                    thunderAudio.volume = (0.4 + Math.random() * 0.5) * bgmVolumeRef.current;
                     thunderAudio.currentTime = 0;
                     thunderAudio.play().catch(e => console.warn("Thunder play blocked:", e));
                 }, distanceDelay);
@@ -177,12 +223,18 @@ const WeatherBackground: React.FC = () => {
             clearTimeout(flashStartTimeout2);
             clearTimeout(flashEndTimeout2);
             clearTimeout(thunderPlayTimeout);
+            setIsLightningFlashing(false);
         };
-    }, [weather, screen, bgmEnabled, bgmVolume, isDay]);
+    }, [weather, screen, bgmEnabled, isDay]);
 
     // Clean up audios on unmount
     useEffect(() => {
         return () => {
+            if (rainFadeInterval) {
+                clearInterval(rainFadeInterval);
+                rainFadeInterval = null;
+            }
+            stopThunderFade();
             if (rainAudio) {
                 rainAudio.pause();
                 rainAudio = null;

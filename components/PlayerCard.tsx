@@ -260,7 +260,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
                         <span className={clsx(
                             "text-[8px] sm:text-[9px] md:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md shadow-sm border backdrop-blur-sm transition-all duration-1000",
                             isDay
-                                ? "text-indigo-700 bg-indigo-50 border-indigo-200"
+                                ? "text-indigo-700 bg-indigo-50/90 border-indigo-200/80"
                                 : "text-indigo-300 bg-indigo-950/80 border-indigo-900/40"
                         )}>
                             人类
@@ -271,7 +271,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
                         <span className={clsx(
                             "truncate font-semibold backdrop-blur-sm rounded-md shadow-sm border transition-all duration-1000",
                             isDay
-                                ? "text-slate-700 bg-white/70 border-white/40"
+                                ? "text-slate-800 bg-white/82 border-white/80"
                                 : "text-slate-300 bg-slate-800/80 border-slate-700/60",
                             isPortrait
                                 ? "text-[8px] max-w-[3rem] px-1 py-0.5"

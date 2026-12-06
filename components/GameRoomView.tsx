@@ -98,13 +98,24 @@ const GameRoomView = () => {
         >
             {/* --- Background Layers --- */}
             <div className="absolute inset-0 z-0 pointer-events-none">
-                {/* Day Mode Background: Warm, Sunrise, Energetic */}
+                {/* Day Mode Background: iOS 26 Liquid Glass sunlit morning wallpaper */}
                 <div className={clsx(
-                    "absolute inset-0 bg-gradient-to-br from-sky-50 via-rose-50 to-amber-50 transition-opacity duration-1000 ease-in-out",
+                    "absolute inset-0 bg-gradient-to-br from-sky-100 via-white to-amber-50 transition-opacity duration-1000 ease-in-out",
                     isDay ? "opacity-100" : "opacity-0"
                 )}>
-                    <div className="absolute top-[-10%] right-[-5%] w-[60vw] h-[60vw] bg-orange-200/30 rounded-full blur-[80px] mix-blend-multiply" />
-                    <div className="absolute bottom-[-10%] left-[-10%] w-[50vw] h-[50vw] bg-blue-200/30 rounded-full blur-[80px] mix-blend-multiply" />
+                    <img
+                        src="/bg/day-bg.jpg"
+                        alt=""
+                        aria-hidden="true"
+                        className="w-full h-full object-cover object-center select-none"
+                    />
+                    <div
+                        className="absolute inset-0"
+                        style={{
+                            background:
+                                'radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.22), transparent 72%)',
+                        }}
+                    />
                 </div>
 
                 {/* Night Mode Background: Dark, Mystical, Starry Night (Deep Indigo/Dark Purple) */}
@@ -126,7 +137,7 @@ const GameRoomView = () => {
                 <GlassButton
                     onClick={exitGame}
                     size="md"
-                    tint={isDay ? 0.38 : 0.28}
+                    tint={isDay ? 0.28 : 0.28}
                     style={{ '--glass-tint': isDay ? '#ffffff' : '#475569' } as React.CSSProperties}
                     className="w-10 !px-0"
                     aria-label="退出游戏"
@@ -189,7 +200,7 @@ const GameRoomView = () => {
                     "w-full h-full max-h-full transition-all duration-1000 relative flex flex-col",
                     isPortrait ? "py-3 rounded-xl max-w-full" : "py-6 rounded-3xl max-w-6xl", // Tighter padding & radius for portrait
                     isDay
-                        ? "bg-white/85 border border-white/60 ring-1 ring-white/60 text-slate-800 shadow-[0_8px_32px_0_rgba(31,38,135,0.08)]"
+                        ? "bg-white/74 backdrop-blur-xl border border-white/80 ring-1 ring-white/70 text-slate-800 shadow-[0_12px_40px_0_rgba(31,38,135,0.10)]"
                         : "bg-slate-900/85 border border-slate-800/80 ring-1 ring-slate-800/40 text-slate-100 shadow-[0_8px_32px_rgba(0,0,0,0.5)]"
                 )}>
                     <div className={clsx(

@@ -37,13 +37,15 @@ type SettingsPage =
 // --- Components (Unified Style) ---
 
 const Background = () => (
-    <div
-        className="absolute inset-0 overflow-hidden pointer-events-none z-0"
-        style={{
-            background:
-                'radial-gradient(620px circle at 10% 8%, rgba(165, 180, 252, 0.35), transparent 65%), radial-gradient(640px circle at 90% 90%, rgba(147, 197, 253, 0.38), transparent 65%)',
-        }}
-    />
+    <div className="absolute inset-0 overflow-hidden pointer-events-none z-0 bg-[#eef4ff]">
+        <img
+            src="/bg/home-bg.jpg"
+            alt=""
+            aria-hidden="true"
+            className="w-full h-full object-cover object-center select-none"
+        />
+        <div className="absolute inset-0 bg-white/42" />
+    </div>
 );
 
 // SVG icon badge helper
@@ -339,7 +341,7 @@ const SettingsView = () => {
 
     // Header component remains here to access 'stack' and 'popPage'
     const Header = ({ title, backLabel, onBack }: { title: string, backLabel?: string, onBack?: () => void }) => (
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 bg-white/70 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 sticky top-0 z-20 shadow-sm">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 bg-white/65 backdrop-blur-xl border-b border-white/70 px-4 sm:px-6 sticky top-0 z-20 shadow-sm">
             <div className="justify-self-start">
                 {stack.length > 1 ? (
                     <GlassButton
@@ -426,6 +428,7 @@ const SettingsView = () => {
                                         size="sm"
                                         theme="light"
                                         color="#6366f1"
+                                        restFrost={0.78}
                                     />
                                 </div>
                             </div>
@@ -471,6 +474,7 @@ const SettingsView = () => {
                                             size="sm"
                                             theme="light"
                                             color="#6366f1"
+                                            restFrost={0.78}
                                         />
                                     </div>
                                 </div>

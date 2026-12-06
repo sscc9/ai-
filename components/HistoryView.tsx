@@ -169,17 +169,19 @@ const HistoryView = () => {
     };
 
     return (
-        <div className="h-full w-full bg-[#f8fafc] flex flex-col relative overflow-hidden font-sans">
-            <div
-                className="absolute inset-0 overflow-hidden pointer-events-none z-0"
-                style={{
-                    background:
-                        'radial-gradient(620px circle at 22% 10%, rgba(165, 180, 252, 0.35), transparent 65%), radial-gradient(640px circle at 88% 85%, rgba(147, 197, 253, 0.38), transparent 65%)',
-                }}
-            />
+        <div className="h-full w-full bg-[#eef4ff] flex flex-col relative overflow-hidden font-sans">
+            <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
+                <img
+                    src="/bg/home-bg.jpg"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-full h-full object-cover object-center select-none"
+                />
+                <div className="absolute inset-0 bg-white/42" />
+            </div>
 
             <div className={clsx(
-                "grid grid-cols-[1fr_auto_1fr] items-center h-16 bg-white/70 backdrop-blur-md border-b border-slate-200 sticky top-0 z-20 shadow-sm",
+                "grid grid-cols-[1fr_auto_1fr] items-center h-16 bg-white/65 backdrop-blur-xl border-b border-white/70 sticky top-0 z-20 shadow-sm",
                 isPortrait ? "px-8" : "px-4 sm:px-6"
             )}>
                 <div className="justify-self-start">
