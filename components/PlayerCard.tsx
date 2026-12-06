@@ -121,6 +121,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
     const showWolfBorder = shouldShowRole && isWolfAction;
 
     const avatarUrl = `https://picsum.photos/seed/${player.avatarSeed}/200`;
+    const isTwelvePlayer = players.length > 10;
 
     return (
         <div
@@ -131,7 +132,9 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
             }}
             className={clsx(
                 "flex flex-col items-center justify-start transition-all duration-500 relative group shrink-0",
-                isPortrait ? "mx-0" : "mx-0.5 md:mx-1.5 lg:mx-3",
+                isPortrait
+                    ? "mx-0"
+                    : (isTwelvePlayer ? "mx-0 sm:mx-1 md:mx-1.5 lg:mx-3" : "mx-0.5 md:mx-1.5 lg:mx-3"),
                 animationClass,
                 isDead ? "grayscale opacity-60" : "cursor-pointer",
                 isSelected
@@ -150,8 +153,10 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
             <div className={clsx(
                 "relative rounded-full shadow-lg overflow-visible transition-all duration-300 bg-slate-200",
                 isPortrait
-                    ? "w-14 h-14 text-3xl"
-                    : "w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 lg:w-24 lg:h-24",
+                    ? (isTwelvePlayer ? "w-12 h-12 text-2xl" : "w-14 h-14 text-3xl")
+                    : (isTwelvePlayer
+                        ? "w-11 h-11 sm:w-16 sm:h-16 md:w-20 md:h-20 lg:w-24 lg:h-24"
+                        : "w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 lg:w-24 lg:h-24"),
                 isSelected
                     ? "ring-4 ring-indigo-500 shadow-[0_0_25px_rgba(99,102,241,0.85)]"
                     : isSpeaking
@@ -268,7 +273,11 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ seat, isTop }) => {
                             isDay
                                 ? "text-slate-700 bg-white/70 border-white/40"
                                 : "text-slate-300 bg-slate-800/80 border-slate-750/30",
-                            isPortrait ? "text-[8px] max-w-[3rem] px-1 py-0.5" : "text-[8px] sm:text-[9px] md:text-[10px] max-w-[3.5rem] sm:max-w-[5rem] px-1 sm:px-1.5 py-0.5"
+                            isPortrait
+                                ? "text-[8px] max-w-[3rem] px-1 py-0.5"
+                                : (isTwelvePlayer
+                                    ? "text-[8px] sm:text-[9px] md:text-[10px] max-w-[3.1rem] sm:max-w-[5rem] px-1 sm:px-1.5 py-0.5"
+                                    : "text-[8px] sm:text-[9px] md:text-[10px] max-w-[3.5rem] sm:max-w-[5rem] px-1 sm:px-1.5 py-0.5")
                         )}>
                             {actor.name}
                         </span>

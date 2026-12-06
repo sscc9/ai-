@@ -165,11 +165,15 @@ const GameRoomView = () => {
             {/* Using flex, we need to ensure it stacks properly. pt-20 accounts for top controls */}
             <div className={clsx(
                 "z-20 w-full flex justify-center items-end pointer-events-none",
-                isPortrait ? "pt-24 pb-1 px-4" : "pt-20 pb-2 px-4"
+                isPortrait
+                    ? (players.length > 10 ? "pt-24 pb-1 px-2" : "pt-24 pb-1 px-4")
+                    : (players.length > 10 ? "pt-20 pb-2 px-1.5 sm:px-4" : "pt-20 pb-2 px-4")
             )}>
                 <div className={clsx(
                     "pointer-events-auto flex flex-nowrap justify-center max-w-7xl",
-                    isPortrait ? "gap-1.5" : "gap-1 md:gap-3"
+                    isPortrait
+                        ? (players.length > 10 ? "gap-1" : "gap-1.5")
+                        : (players.length > 10 ? "gap-1 sm:gap-2 md:gap-3" : "gap-1 md:gap-3")
                 )}>
                     {topRowSeats.map(i => <PlayerCard key={i} seat={i} isTop={true} />)}
                 </div>
@@ -248,7 +252,9 @@ const GameRoomView = () => {
             {/* --- Bottom Player Row --- */}
             <div className={clsx(
                 "z-20 w-full flex justify-center items-start pointer-events-none",
-                isPortrait ? "pt-1 px-4" : "pt-2 px-4"
+                isPortrait
+                    ? (players.length > 10 ? "pt-1 px-2" : "pt-1 px-4")
+                    : (players.length > 10 ? "pt-2 px-1.5 sm:px-4" : "pt-2 px-4")
             )}
                 style={{
                     paddingBottom: isPortrait
@@ -258,7 +264,9 @@ const GameRoomView = () => {
             >
                 <div className={clsx(
                     "pointer-events-auto flex flex-nowrap justify-center max-w-7xl",
-                    isPortrait ? "gap-1.5" : "gap-1 md:gap-3"
+                    isPortrait
+                        ? (players.length > 10 ? "gap-1" : "gap-1.5")
+                        : (players.length > 10 ? "gap-1 sm:gap-2 md:gap-3" : "gap-1 md:gap-3")
                 )}>
                     {bottomRowSeats.map(i => <PlayerCard key={i} seat={i} isTop={false} />)}
                 </div>
