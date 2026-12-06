@@ -62,8 +62,8 @@ function edt2d(grid: Float32Array, w: number, h: number) {
     }
 }
 
-const SDF_SIZE = 192;
-const MAX_SDF_DIST = 26.0;
+const SDF_SIZE = 256;
+const MAX_SDF_DIST = 34.0;
 
 /**
  * Rasterizes a digit ("1".."12") into an RGBA8 texture:
@@ -230,24 +230,27 @@ void main() {
     // Keep raw smooth gradient magnitude so medial axis naturally flattens to (0,0) without any flip
     vec2 grad = s.gb * 2.0 - 1.0;
 
-    // Anti-aliased glyph alpha mask (combines crisp canvas coverage & smooth SDF)
-    float mask = smoothstep(0.65, -0.55, dPx);
-    mask = max(mask, s.a * smoothstep(1.2, -0.2, dPx));
+    // Anti-aliased glyph alpha mask driven by screen-space derivative fwidth()
+    // Ensures smooth ~1.25px physical anti-aliasing on both 96px desktop and 48px 3x mobile avatars
+    float aa = max(fwidth(dPx), 0.75);
+    float mask = smoothstep(aa * 0.85, -aa * 0.85, dPx);
 
     // Soft elevated contact drop shadow outside the glass digit
     vec4 sShadow = texture(u_sdf, v_uv - vec2(0.0, 0.022));
     float dShadowPx = (sShadow.r - 0.5) * ${MAX_SDF_DIST.toFixed(1)};
-    float shadowAlpha = smoothstep(10.0, -1.5, dShadowPx) * 0.40 * (1.0 - mask);
+    float shadowAlpha = smoothstep(12.0 + aa, -2.0, dShadowPx) * 0.38 * (1.0 - mask);
 
     if (mask < 0.004) {
         if (shadowAlpha < 0.003) discard;
+        // Premultiplied black shadow
         outColor = vec4(0.0, 0.0, 0.0, shadowAlpha);
         return;
     }
 
     // Distance inside stroke (positive inside)
     float inset = max(0.0, -dPx);
-    float bevelW = 8.5; // Crisp outer liquid-glass bevel; interior stays smooth and crystal-clear
+    // Physically inspired convex bevel width (~11.5 SDF px at 256px resolution, scaled cleanly)
+    float bevelW = 11.5;
     float bevelMask = smoothstep(bevelW, 0.0, inset);
     float slope = pow(bevelMask, 1.35);
 
@@ -256,12 +259,12 @@ void main() {
     float tiltSq = min(dot(xyTilt, xyTilt), 0.86);
     vec3 N = normalize(vec3(xyTilt, sqrt(1.0 - tiltSq)));
 
-    // --- 1. Clean Physical Lens Refraction (subtle prism on outer rim only, zero center rainbow) ---
+    // --- 1. Clean Physical Lens Refraction (IOR ~1.5 inspired, subtle rim dispersion) ---
     vec2 centerMagnify = (v_uv - 0.5) * -0.042 * (1.0 - bevelMask * 0.5);
     vec2 refractBase = -xyTilt * 0.044 + centerMagnify;
 
     // Very subtle optical dispersion restricted strictly to the steep outer rim
-    float disp = 0.038 * bevelMask;
+    float disp = 0.036 * bevelMask;
     float blurLod = mix(0.45, 1.25, bevelMask);
 
     float rCol = samplePhoto(v_uv + refractBase * (1.0 + disp), blurLod).r;
@@ -273,17 +276,16 @@ void main() {
     refracted = adjustSat(refracted, 1.12);
     float bgLum = dot(refracted, vec3(0.299, 0.587, 0.114));
 
-    // --- 2. Pure Apple Liquid Glass Body Tint ---
+    // --- 2. Pure Apple iOS 26 Liquid Glass Body Tint ---
     float skyGrad = smoothstep(0.88, 0.05, v_uv.y);
     vec3 crystalTint = mix(vec3(0.97, 0.99, 1.0), vec3(1.0, 0.88, 0.52), u_speaking);
-    // Slightly higher milky-clear lift on dark photos so digits always read effortlessly
     vec3 glassBody = mix(refracted, crystalTint, 0.16 + 0.14 * skyGrad + 0.10 * (1.0 - bgLum));
 
     // Delicate inner glass thickness shadow right behind the rim
-    float darkBevel = smoothstep(3.8, 1.2, inset) * smoothstep(0.0, 1.2, inset) * 0.14;
+    float darkBevel = smoothstep(5.0 + aa, 1.5, inset) * smoothstep(0.0, 1.8, inset) * 0.13;
     glassBody *= (1.0 - darkBevel);
 
-    // --- 3. Fresnel Rim + Dual Specular Glints ---
+    // --- 3. Fresnel Rim + Dual Specular Glints (anti-aliased to prevent 1px rim jaggies on mobile) ---
     float fresnel = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0);
 
     vec3 L1 = normalize(vec3(-0.55 + u_lightDir.x * 0.32, -0.78 + u_lightDir.y * 0.25, 0.55));
@@ -293,15 +295,16 @@ void main() {
     vec3 H1 = normalize(L1 + V);
     vec3 H2 = normalize(L2 + V);
 
-    float spec1 = pow(max(dot(N, H1), 0.0), 28.0);
-    float spec2 = pow(max(dot(N, H2), 0.0), 18.0);
+    float spec1 = pow(max(dot(N, H1), 0.0), 26.0);
+    float spec2 = pow(max(dot(N, H2), 0.0), 16.0);
     float broadSheen = pow(max(dot(N, H1), 0.0), 6.0) * 0.16;
 
-    // Crisp glass edge highlight along the outermost bevel
-    float rimEdge = smoothstep(2.8, 0.2, inset);
+    // Screen-space aware rim highlight: softly feathered at both outer & inner edges so it never steps on small mobile circles
+    float rimW = max(3.8, aa * 2.2);
+    float rimEdge = smoothstep(0.0, aa * 0.75, inset) * smoothstep(rimW, aa * 0.45, inset);
     vec2 edgeDir = length(grad) > 0.01 ? normalize(grad) : vec2(0.0, -1.0);
     float rimDirectional = 0.48 + 0.52 * clamp(dot(edgeDir, normalize(vec2(-0.6 + u_lightDir.x * 0.3, -0.8 + u_lightDir.y * 0.25))) * 0.5 + 0.5, 0.0, 1.0);
-    float rimEcho = smoothstep(2.4, 0.2, inset) * clamp(dot(edgeDir, normalize(vec2(0.6, 0.8))), 0.0, 1.0);
+    float rimEcho = rimEdge * clamp(dot(edgeDir, normalize(vec2(0.6, 0.8))), 0.0, 1.0);
 
     vec3 specColor = mix(vec3(1.0, 1.0, 1.0), vec3(1.0, 0.93, 0.68), u_speaking);
     vec3 causticColor = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.78, 0.28), u_speaking);
@@ -309,15 +312,15 @@ void main() {
     vec3 col = glassBody;
     col += causticColor * (0.08 * smoothstep(0.35, 0.95, v_uv.y) * (1.0 - bevelMask * 0.5));
     col += specColor * broadSheen;
-    col += specColor * fresnel * 0.42;
-    col += specColor * (spec1 * 0.85 + spec2 * 0.42);
-    col += specColor * (rimEdge * rimDirectional * 0.64 + rimEcho * 0.30);
+    col += specColor * fresnel * 0.40;
+    col += specColor * (spec1 * 0.82 + spec2 * 0.40);
+    col += specColor * (rimEdge * rimDirectional * 0.58 + rimEcho * 0.28);
 
     col = clamp(col, 0.0, 1.0);
 
+    // Native premultiplied alpha output: zero edge haloing or division artifacts on Canvas2D blit
     float outAlpha = mask + shadowAlpha * (1.0 - mask);
-    vec3 finalRgb = (col * mask) / max(outAlpha, 0.0001);
-    outColor = vec4(finalRgb, outAlpha);
+    outColor = vec4(col * mask, outAlpha);
 }
 `;
 
@@ -352,12 +355,12 @@ class LiquidGlassDigitEngine {
 
     constructor() {
         this.glCanvas = document.createElement('canvas');
-        this.glCanvas.width = 256;
-        this.glCanvas.height = 256;
+        this.glCanvas.width = 384;
+        this.glCanvas.height = 384;
         const gl = this.glCanvas.getContext('webgl2', {
             alpha: true,
             antialias: false,
-            premultipliedAlpha: false,
+            premultipliedAlpha: true,
             preserveDrawingBuffer: true,
         });
         if (!gl) throw new Error('WebGL2 unavailable');
@@ -416,10 +419,11 @@ class LiquidGlassDigitEngine {
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SDF_SIZE, SDF_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        gl.generateMipmap(gl.TEXTURE_2D);
         this.sdfTextures.set(text, tex);
         return tex;
     }
@@ -473,7 +477,8 @@ class LiquidGlassDigitEngine {
 
     private renderAll() {
         const gl = this.gl;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        // Support up to 3x Retina DPR so small 48px mobile avatars render natively at 144px+ without upscaling jaggies
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
         gl.useProgram(this.program);
         gl.bindVertexArray(this.vao);
@@ -490,8 +495,8 @@ class LiquidGlassDigitEngine {
             const photo = this.getPhotoTexture(imgEl);
             if (!photo) continue;
 
-            const targetW = Math.min(256, Math.max(48, Math.round(layoutW * dpr)));
-            const targetH = Math.min(256, Math.max(48, Math.round(layoutH * dpr)));
+            const targetW = Math.min(384, Math.max(64, Math.round(layoutW * dpr)));
+            const targetH = Math.min(384, Math.max(64, Math.round(layoutH * dpr)));
 
             if (this.glCanvas.width !== targetW || this.glCanvas.height !== targetH) {
                 this.glCanvas.width = targetW;

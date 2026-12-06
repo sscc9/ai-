@@ -193,10 +193,10 @@ const GameRoomView = () => {
                         isDay ? "border-slate-900/5" : "border-slate-100/10",
                         isPortrait ? "mb-2 pb-1 px-3" : "mb-4 pb-2 px-6"
                     )}>
-                        <div className="flex items-center gap-3">
-                            <span className="text-xs font-bold opacity-50 tracking-widest">DAY {turnCount}</span>
+                        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+                            <span className="text-xs font-bold opacity-50 tracking-widest whitespace-nowrap shrink-0">DAY {turnCount}</span>
                             <span className={clsx(
-                                "text-xs font-bold px-3 py-1 rounded-full transition-colors shadow-sm",
+                                "text-xs font-bold px-2.5 sm:px-3 py-1 rounded-full transition-colors shadow-sm whitespace-nowrap shrink-0",
                                 isDay 
                                     ? "bg-orange-100 text-orange-700" 
                                     : "bg-indigo-950/80 text-indigo-300 border border-indigo-900/30"
@@ -204,7 +204,7 @@ const GameRoomView = () => {
                                 {perspective === 'GOD' ? PHASE_LABELS[phase] : (isDay ? "白天" : "夜晚")}
                             </span>
                             <span className={clsx(
-                                "text-[10px] sm:text-xs font-bold px-2.5 py-1 rounded-full transition-all duration-1000 shadow-sm flex items-center gap-1",
+                                "text-[10px] sm:text-xs font-bold px-2 sm:px-2.5 py-1 rounded-full transition-all duration-1000 shadow-sm flex items-center gap-1 whitespace-nowrap shrink-0",
                                 isDay 
                                     ? "bg-slate-100 text-slate-700 border border-slate-200/50" 
                                     : "bg-slate-800/80 text-slate-300 border border-slate-700/25"
