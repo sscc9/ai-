@@ -10,9 +10,9 @@ interface LiquidGlassDigitProps {
 }
 
 // ---------------------------------------------------------------------------
-// Exact 1D Squared Euclidean Distance Transform (Felzenszwalb & Huttenlocher)
-// Runs in O(n), producing exact floating-point distances for artifact-free
-// glass surface normals and smooth bevel curvature.
+// Exact 1D/2D Squared Euclidean Distance Transform (Felzenszwalb & Huttenlocher)
+// Runs in O(N), producing exact floating-point distances for Minkowski
+// rounded typography and artifact-free convex bezel normals.
 // ---------------------------------------------------------------------------
 const INF = 1e12;
 
@@ -47,13 +47,11 @@ function edt2d(grid: Float32Array, w: number, h: number) {
     const v = new Int32Array(maxDim);
     const z = new Float32Array(maxDim + 1);
 
-    // Transform columns
     for (let x = 0; x < w; x++) {
         for (let y = 0; y < h; y++) f[y] = grid[y * w + x];
         edt1d(f, d, v, z, h);
         for (let y = 0; y < h; y++) grid[y * w + x] = d[y];
     }
-    // Transform rows
     for (let y = 0; y < h; y++) {
         const row = y * w;
         for (let x = 0; x < w; x++) f[x] = grid[row + x];
@@ -63,14 +61,18 @@ function edt2d(grid: Float32Array, w: number, h: number) {
 }
 
 const SDF_SIZE = 256;
-const MAX_SDF_DIST = 34.0;
+const MAX_SDF_DIST = 36.0;
 
 /**
- * Rasterizes a digit ("1".."12") into an RGBA8 texture:
- *  - R: signed distance field (0.5 = edge, < 0.5 inside, > 0.5 outside)
- *  - G: smooth liquid-bevel surface gradient X (0.5 + 0.5 * gx)
- *  - B: smooth liquid-bevel surface gradient Y (0.5 + 0.5 * gy)
- *  - A: native anti-aliased glyph coverage from Canvas2D
+ * Rasterizes a digit ("1".."12") and applies Minkowski SDF corner rounding so
+ * sharp sans-serif corners on Android/Windows become plump Apple SF-Rounded
+ * liquid terminals.
+ *
+ * RGBA8 layout:
+ *  - R: rounded signed distance field (0.5 = edge, < 0.5 inside, > 0.5 outside)
+ *  - G: smooth bevel gradient X (0.5 + 0.5 * gx, smoothly -> 0 on medial axis)
+ *  - B: smooth bevel gradient Y (0.5 + 0.5 * gy, smoothly -> 0 on medial axis)
+ *  - A: reserved (255)
  */
 function buildGlyphSdfData(text: string): Uint8Array {
     const size = SDF_SIZE;
@@ -84,13 +86,12 @@ function buildGlyphSdfData(text: string): Uint8Array {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Tight, bold, iOS Lock-Screen style numeral sizing.
-    // Slightly narrower font size for 2-digit numbers (10, 11, 12) so they fit cleanly inside the circle.
+    // Use weight 700 + Minkowski outward rounding so counters inside 6/8/9/0 stay open
+    // while every sharp 90-degree corner melts into a true circular liquid arc!
     const isTwoDigits = text.length > 1;
-    const fontSize = isTwoDigits ? Math.round(size * 0.54) : Math.round(size * 0.74);
-    ctx.font = `900 ${fontSize}px "SF Pro Rounded", "SF Pro Display", "Inter", system-ui, -apple-system, sans-serif`;
+    const fontSize = isTwoDigits ? Math.round(size * 0.52) : Math.round(size * 0.71);
+    ctx.font = `700 ${fontSize}px "SF Pro Rounded", "SF Pro Display", "Inter", system-ui, -apple-system, sans-serif`;
 
-    // Measure actual glyph bounds to optically center the digit vertically inside the circle
     const metrics = ctx.measureText(text);
     const ascent = metrics.actualBoundingBoxAscent || fontSize * 0.36;
     const descent = metrics.actualBoundingBoxDescent || fontSize * 0.36;
@@ -99,7 +100,7 @@ function buildGlyphSdfData(text: string): Uint8Array {
     if (isTwoDigits) {
         ctx.save();
         ctx.translate(size / 2, opticalY);
-        ctx.scale(0.88, 1.0);
+        ctx.scale(0.87, 1.0);
         ctx.fillText(text, 0, 0);
         ctx.restore();
     } else {
@@ -125,20 +126,19 @@ function buildGlyphSdfData(text: string): Uint8Array {
     edt2d(outside, size, size);
     edt2d(inside, size, size);
 
-    // Combine into signed distance: negative inside, positive outside
+    // Minkowski outward offset rounds every sharp convex corner into a circular arc;
+    // 2 light Gaussian passes soften inner concave joins (e.g. '4', '7', '2') like surface tension.
+    const cornerRoundPx = isTwoDigits ? 2.6 : 3.8;
     const sdf = new Float32Array(n);
+    const tmp = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-        // Sub-pixel edge adjustment using alpha coverage
         const a = img[i * 4 + 3] / 255;
-        const d = outside[i] - inside[i];
-        sdf[i] = a > 0 && a < 1 ? 0.5 - a : d;
+        const raw = a > 0 && a < 1 ? 0.5 - a : outside[i] - inside[i];
+        sdf[i] = raw - cornerRoundPx;
     }
 
-    // Smooth passes on a copy of the SDF so bevel normals transition seamlessly to (0,0) along the stroke medial axis
-    const smoothSdf = new Float32Array(n);
-    const smoothTmp = new Float32Array(n);
-    smoothSdf.set(sdf);
-    for (let pass = 0; pass < 4; pass++) {
+    // Gentle contour fillet pass (rounds inner sharp V-corners without blurring overall proportions)
+    for (let pass = 0; pass < 2; pass++) {
         for (let y = 0; y < size; y++) {
             const ym = Math.max(0, y - 1) * size;
             const y0 = y * size;
@@ -146,13 +146,33 @@ function buildGlyphSdfData(text: string): Uint8Array {
             for (let x = 0; x < size; x++) {
                 const xm = Math.max(0, x - 1);
                 const xp = Math.min(size - 1, x + 1);
-                smoothTmp[y0 + x] =
+                tmp[y0 + x] =
+                    (sdf[ym + xm] + sdf[ym + x] * 2 + sdf[ym + xp] +
+                        sdf[y0 + xm] * 2 + sdf[y0 + x] * 4 + sdf[y0 + xp] * 2 +
+                        sdf[yp + xm] + sdf[yp + x] * 2 + sdf[yp + xp]) / 16;
+            }
+        }
+        sdf.set(tmp);
+    }
+
+    // Wider smoothing copy strictly for silky-smooth interior bevel normals (prevents medial-axis creases)
+    const smoothSdf = new Float32Array(n);
+    smoothSdf.set(sdf);
+    for (let pass = 0; pass < 5; pass++) {
+        for (let y = 0; y < size; y++) {
+            const ym = Math.max(0, y - 1) * size;
+            const y0 = y * size;
+            const yp = Math.min(size - 1, y + 1) * size;
+            for (let x = 0; x < size; x++) {
+                const xm = Math.max(0, x - 1);
+                const xp = Math.min(size - 1, x + 1);
+                tmp[y0 + x] =
                     (smoothSdf[ym + xm] + smoothSdf[ym + x] * 2 + smoothSdf[ym + xp] +
                         smoothSdf[y0 + xm] * 2 + smoothSdf[y0 + x] * 4 + smoothSdf[y0 + xp] * 2 +
                         smoothSdf[yp + xm] + smoothSdf[yp + x] * 2 + smoothSdf[yp + xp]) / 16;
             }
         }
-        smoothSdf.set(smoothTmp);
+        smoothSdf.set(tmp);
     }
 
     const out = new Uint8Array(n * 4);
@@ -165,7 +185,6 @@ function buildGlyphSdfData(text: string): Uint8Array {
             const xp = Math.min(size - 1, x + 1);
             const idx = y0 + x;
 
-            // Outward gradient: ~1.0 at the stroke edge, smoothly decaying to 0.0 along the medial axis (no 180-deg flip!)
             const gx = (smoothSdf[y0 + xp] - smoothSdf[y0 + xm]) * 0.5;
             const gy = (smoothSdf[yp + x] - smoothSdf[ym + x]) * 0.5;
             const len = Math.hypot(gx, gy);
@@ -178,16 +197,20 @@ function buildGlyphSdfData(text: string): Uint8Array {
             out[o] = Math.round(sdNorm * 255);
             out[o + 1] = Math.round((0.5 + 0.5 * nx) * 255);
             out[o + 2] = Math.round((0.5 + 0.5 * ny) * 255);
-            out[o + 3] = img[o + 3];
+            out[o + 3] = 255;
         }
     }
     return out;
 }
 
 // ---------------------------------------------------------------------------
-// Shared Singleton WebGL2 Liquid Glass Digit Renderer
-// Uses 1 offscreen WebGL2 context for all 9–12 players to avoid hitting
-// browser WebGL context limits while keeping 60fps cursor-reactive glints.
+// Apple iOS 26 / Glisse Optical Bezel Shader
+// Ported from the exact optical equations in liquid-glass/engine.ts:
+//  1. Quarter-circle bezel bend: pull = bend * (1 - sqrt((2 - x) * x))
+//  2. Crystal-clear transparent interior (no milky fog) + 7-tap prism edge
+//  3. Diagonal-vanishing iOS rim shine: |dot(dir, lightAxis)| (bright on TL & BR,
+//     fading completely to 0 across TR & BL corners!)
+//  4. Inner bevel refraction shading + warm bottom caustic
 // ---------------------------------------------------------------------------
 const VERT_SRC = `#version 300 es
 precision highp float;
@@ -208,117 +231,134 @@ out vec4 outColor;
 
 uniform sampler2D u_photo;
 uniform sampler2D u_sdf;
-uniform vec2 u_photoCoverScale; // object-fit: cover scale factor
-uniform vec2 u_lightDir;        // normalized cursor-influenced light offset (-1..1)
-uniform float u_speaking;       // 0.0 normal crystal, 1.0 warm amber liquid crystal
+uniform vec2 u_photoCoverScale;
+uniform vec2 u_lightDir;
+uniform float u_speaking;
+uniform float u_sdfPerCssPx;
+uniform float u_bezelDepth;
 
 vec3 samplePhoto(vec2 uv, float lod) {
-    // Map [0..1] card UV into object-fit: cover photo UV
     vec2 puv = (uv - 0.5) * u_photoCoverScale + 0.5;
     puv = clamp(puv, 0.002, 0.998);
     return textureLod(u_photo, puv, lod).rgb;
 }
 
+// Rotated 5-tap Gaussian-like frost kernel: melts away busy high-frequency background clutter
+// (twigs, fur, small petals) into creamy liquid color while keeping vivid refraction!
+vec3 sampleFrosted(vec2 uv, float radius, float lod) {
+    vec3 c = samplePhoto(uv, lod) * 0.36;
+    c += samplePhoto(uv + vec2( 0.866,  0.500) * radius, lod) * 0.16;
+    c += samplePhoto(uv + vec2(-0.500,  0.866) * radius, lod) * 0.16;
+    c += samplePhoto(uv + vec2(-0.866, -0.500) * radius, lod) * 0.16;
+    c += samplePhoto(uv + vec2( 0.500, -0.866) * radius, lod) * 0.16;
+    return c;
+}
+
 vec3 adjustSat(vec3 c, float sat) {
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    return mix(vec3(l), c, sat);
+    return max(mix(vec3(l), c, sat), 0.0);
 }
 
 void main() {
     vec4 s = texture(u_sdf, v_uv);
     float dPx = (s.r - 0.5) * ${MAX_SDF_DIST.toFixed(1)}; // < 0 inside glyph, > 0 outside
-    // Keep raw smooth gradient magnitude so medial axis naturally flattens to (0,0) without any flip
     vec2 grad = s.gb * 2.0 - 1.0;
 
-    // Anti-aliased glyph alpha mask driven by screen-space derivative fwidth()
-    // Ensures smooth ~1.25px physical anti-aliasing on both 96px desktop and 48px 3x mobile avatars
+    // Screen-space derivative AA: razor-sharp & smooth at both 44px mobile and 96px desktop
     float aa = max(fwidth(dPx), 0.75);
-    float mask = smoothstep(aa * 0.85, -aa * 0.85, dPx);
+    float mask = smoothstep(aa * 0.82, -aa * 0.82, dPx);
 
-    // Soft elevated contact drop shadow outside the glass digit
-    vec4 sShadow = texture(u_sdf, v_uv - vec2(0.0, 0.022));
+    // Elevated physical contact shadow beneath the glass digit for instant separation on bright/busy photos
+    vec4 sShadow = texture(u_sdf, v_uv - vec2(0.0, 0.020));
     float dShadowPx = (sShadow.r - 0.5) * ${MAX_SDF_DIST.toFixed(1)};
-    float shadowAlpha = smoothstep(12.0 + aa, -2.0, dShadowPx) * 0.38 * (1.0 - mask);
+    float shadowAlpha = smoothstep(10.5 + aa, -1.5, dShadowPx) * 0.46 * (1.0 - mask);
 
     if (mask < 0.004) {
         if (shadowAlpha < 0.003) discard;
-        // Premultiplied black shadow
         outColor = vec4(0.0, 0.0, 0.0, shadowAlpha);
         return;
     }
 
-    // Distance inside stroke (positive inside)
     float inset = max(0.0, -dPx);
-    // Physically inspired convex bevel width (~11.5 SDF px at 256px resolution, scaled cleanly)
-    float bevelW = 11.5;
-    float bevelMask = smoothstep(bevelW, 0.0, inset);
-    float slope = pow(bevelMask, 1.35);
 
-    // Smooth 3D convex surface normal: curved at the rim, calm & flat in the center of the stroke
-    vec2 xyTilt = grad * slope * 0.88;
-    float tiltSq = min(dot(xyTilt, xyTilt), 0.86);
-    vec3 N = normalize(vec3(xyTilt, sqrt(1.0 - tiltSq)));
+    // --- 1. Glisse / iOS 26 Quarter-Circle Bezel Refraction + Silky Frost ---
+    float x = clamp(inset / u_bezelDepth, 0.0, 1.0);
+    float pullCurve = 1.0 - sqrt(max(0.0, (2.0 - x) * x));
 
-    // --- 1. Clean Physical Lens Refraction (IOR ~1.5 inspired, subtle rim dispersion) ---
-    vec2 centerMagnify = (v_uv - 0.5) * -0.042 * (1.0 - bevelMask * 0.5);
-    vec2 refractBase = -xyTilt * 0.044 + centerMagnify;
+    // Gentle 1.06x convex lens zoom across the digit + steep inward wrap around the curved rim
+    vec2 zoomedUv = 0.5 + (v_uv - 0.5) / 1.06;
+    vec2 pullVec = grad * pullCurve * 0.088;
+    vec2 baseUv = zoomedUv - pullVec;
 
-    // Very subtle optical dispersion restricted strictly to the steep outer rim
-    float disp = 0.036 * bevelMask;
-    float blurLod = mix(0.45, 1.25, bevelMask);
+    // Soften high-frequency photo clutter inside the glass body (stronger frost in center, crisp prism bend at rim)
+    float frostRadius = mix(0.010, 0.017, smoothstep(0.0, 0.7, x));
+    float lod = mix(0.95, 1.15, smoothstep(0.0, 0.7, x));
+    vec2 spread = pullVec * 0.24;
 
-    float rCol = samplePhoto(v_uv + refractBase * (1.0 + disp), blurLod).r;
-    float gCol = samplePhoto(v_uv + refractBase, blurLod).g;
-    float bCol = samplePhoto(v_uv + refractBase * (1.0 - disp), blurLod).b;
-    vec3 refracted = vec3(rCol, gCol, bCol);
+    vec3 glass;
+    if (dot(spread, spread) > 0.000012) {
+        vec3 rSample = sampleFrosted(baseUv + spread * 0.75, frostRadius, lod);
+        vec3 gSample = sampleFrosted(baseUv, frostRadius, lod);
+        vec3 bSample = sampleFrosted(baseUv - spread * 0.75, frostRadius, lod);
+        glass = vec3(rSample.r, gSample.g, bSample.b);
+    } else {
+        glass = sampleFrosted(baseUv, frostRadius, lod);
+    }
 
-    // Gentle chroma boost for clean crystal clarity
-    refracted = adjustSat(refracted, 1.12);
-    float bgLum = dot(refracted, vec3(0.299, 0.587, 0.114));
+    // Apple vibrancy boost + balanced frosted-crystal body lift (iOS 26.2 Lock Screen sweet spot!)
+    glass = adjustSat(glass, 1.24);
+    float bgLum = dot(glass, vec3(0.2126, 0.7152, 0.0722));
 
-    // --- 2. Pure Apple iOS 26 Liquid Glass Body Tint ---
-    float skyGrad = smoothstep(0.88, 0.05, v_uv.y);
-    vec3 crystalTint = mix(vec3(0.97, 0.99, 1.0), vec3(1.0, 0.88, 0.52), u_speaking);
-    vec3 glassBody = mix(refracted, crystalTint, 0.16 + 0.14 * skyGrad + 0.10 * (1.0 - bgLum));
+    vec3 tintCol = mix(vec3(0.98, 0.99, 1.0), vec3(1.0, 0.86, 0.42), u_speaking);
+    float skyLift = smoothstep(0.90, 0.05, v_uv.y) * 0.06;
+    float tintAmt = mix(0.14 + skyLift + 0.08 * (1.0 - bgLum), 0.28, u_speaking);
+    glass = mix(glass, tintCol, tintAmt);
 
-    // Delicate inner glass thickness shadow right behind the rim
-    float darkBevel = smoothstep(5.0 + aa, 1.5, inset) * smoothstep(0.0, 1.8, inset) * 0.13;
-    glassBody *= (1.0 - darkBevel);
+    // --- 2. Inner Bevel Depth Shading + Top Sky Sheen + Bottom Caustic (engine.ts optics) ---
+    float gradLen = length(grad);
+    vec2 dir = gradLen > 0.008 ? grad / gradLen : vec2(0.0, -1.0);
+    float edgeFade = clamp(gradLen * 1.4, 0.0, 1.0);
 
-    // --- 3. Fresnel Rim + Dual Specular Glints (anti-aliased to prevent 1px rim jaggies on mobile) ---
-    float fresnel = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0);
+    float up = clamp(-dir.y, 0.0, 1.0) * edgeFade;
+    float left = clamp(-dir.x, 0.0, 1.0) * edgeFade;
+    float right = clamp(dir.x, 0.0, 1.0) * edgeFade;
+    float down = clamp(dir.y, 0.0, 1.0) * edgeFade;
 
-    vec3 L1 = normalize(vec3(-0.55 + u_lightDir.x * 0.32, -0.78 + u_lightDir.y * 0.25, 0.55));
-    vec3 L2 = normalize(vec3(0.58 - u_lightDir.x * 0.22, 0.72 - u_lightDir.y * 0.18, 0.48));
-    vec3 V = vec3(0.0, 0.0, 1.0);
+    // Subtle dark refraction ring just inside the bevel (defines stroke on bright white skies like Seat 4!)
+    float innerBand = smoothstep(u_bezelDepth * 0.58, u_bezelDepth * 0.08, inset) * smoothstep(0.0, aa * 1.1, inset);
+    glass *= 1.0 - innerBand * (up * 0.48 + left * 0.38 + right * 0.22 + down * 0.14) * 0.36;
 
-    vec3 H1 = normalize(L1 + V);
-    vec3 H2 = normalize(L2 + V);
+    // Delicate specular sky sheen on upper convex bevels
+    vec3 N = normalize(vec3(grad * pullCurve * 1.25, max(0.25, 1.0 - pullCurve * 0.72)));
+    vec3 L = normalize(vec3(-0.55 + u_lightDir.x * 0.32, -0.78 + u_lightDir.y * 0.25, 0.60));
+    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+    float bevelSpec = pow(max(dot(N, H), 0.0), 30.0) * pullCurve;
+    float fresnel = pow(clamp(1.0 - N.z, 0.0, 1.0), 4.0);
 
-    float spec1 = pow(max(dot(N, H1), 0.0), 26.0);
-    float spec2 = pow(max(dot(N, H2), 0.0), 16.0);
-    float broadSheen = pow(max(dot(N, H1), 0.0), 6.0) * 0.16;
+    vec3 specCol = mix(vec3(1.0), vec3(1.0, 0.94, 0.70), u_speaking);
+    glass += specCol * (bevelSpec * 0.68 + fresnel * (up * 0.5 + left * 0.5) * 0.32);
 
-    // Screen-space aware rim highlight: softly feathered at both outer & inner edges so it never steps on small mobile circles
-    float rimW = max(3.8, aa * 2.2);
-    float rimEdge = smoothstep(0.0, aa * 0.75, inset) * smoothstep(rimW, aa * 0.45, inset);
-    vec2 edgeDir = length(grad) > 0.01 ? normalize(grad) : vec2(0.0, -1.0);
-    float rimDirectional = 0.48 + 0.52 * clamp(dot(edgeDir, normalize(vec2(-0.6 + u_lightDir.x * 0.3, -0.8 + u_lightDir.y * 0.25))) * 0.5 + 0.5, 0.0, 1.0);
-    float rimEcho = rimEdge * clamp(dot(edgeDir, normalize(vec2(0.6, 0.8))), 0.0, 1.0);
+    // Subtle warm caustic gathering inside lower curves
+    vec3 causticCol = mix(vec3(1.0, 0.96, 0.90), vec3(1.0, 0.80, 0.30), u_speaking);
+    glass += causticCol * down * smoothstep(0.0, u_bezelDepth * 0.6, inset) * (1.0 - x * 0.6) * 0.11;
 
-    vec3 specColor = mix(vec3(1.0, 1.0, 1.0), vec3(1.0, 0.93, 0.68), u_speaking);
-    vec3 causticColor = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.78, 0.28), u_speaking);
+    // --- 3. Signature iOS 26 Diagonal Bezel Rim Shine + Subtle Continuous Edge ---
+    vec2 lightAxis = normalize(vec2(1.0 - u_lightDir.x * 0.30, 1.0 - u_lightDir.y * 0.30));
+    float axisDot = dot(dir, lightAxis) * edgeFade;
+    float toLight = abs(axisDot) * 1.38;
+    float sideGain = axisDot < 0.0 ? 0.96 : 0.72;
 
-    vec3 col = glassBody;
-    col += causticColor * (0.08 * smoothstep(0.35, 0.95, v_uv.y) * (1.0 - bevelMask * 0.5));
-    col += specColor * broadSheen;
-    col += specColor * fresnel * 0.40;
-    col += specColor * (spec1 * 0.82 + spec2 * 0.40);
-    col += specColor * (rimEdge * rimDirectional * 0.58 + rimEcho * 0.28);
+    float rimWidthSdf = max(1.38 * u_sdfPerCssPx, aa * 1.70) * sqrt(max(1.0, toLight));
+    float along = inset / max(rimWidthSdf, 0.001);
+    if (along < 1.0) {
+        float rimCurve = (1.0 - pow(along, 1.5)) * smoothstep(0.0, aa * 0.45, inset);
+        float directionalShine = sideGain * pow(clamp(toLight, 0.0, 1.0), 1.45);
+        // Keep a delicate 0.18 glass boundary floor so strokes never vanish into dark/busy corners
+        float shine = max(directionalShine, 0.18 * edgeFade) * rimCurve;
+        glass = mix(glass, specCol, clamp(shine, 0.0, 0.96));
+    }
 
-    col = clamp(col, 0.0, 1.0);
-
-    // Native premultiplied alpha output: zero edge haloing or division artifacts on Canvas2D blit
+    vec3 col = clamp(glass, 0.0, 1.0);
     float outAlpha = mask + shadowAlpha * (1.0 - mask);
     outColor = vec4(col * mask, outAlpha);
 }
@@ -344,6 +384,8 @@ class LiquidGlassDigitEngine {
     private uPhotoCoverScale: WebGLUniformLocation | null;
     private uLightDir: WebGLUniformLocation | null;
     private uSpeaking: WebGLUniformLocation | null;
+    private uSdfPerCssPx: WebGLUniformLocation | null;
+    private uBezelDepth: WebGLUniformLocation | null;
 
     private sdfTextures = new Map<string, WebGLTexture>();
     private photoTextures = new WeakMap<HTMLImageElement, { tex: WebGLTexture; src: string; coverX: number; coverY: number }>();
@@ -385,6 +427,8 @@ class LiquidGlassDigitEngine {
         this.uPhotoCoverScale = gl.getUniformLocation(prog, 'u_photoCoverScale');
         this.uLightDir = gl.getUniformLocation(prog, 'u_lightDir');
         this.uSpeaking = gl.getUniformLocation(prog, 'u_speaking');
+        this.uSdfPerCssPx = gl.getUniformLocation(prog, 'u_sdfPerCssPx');
+        this.uBezelDepth = gl.getUniformLocation(prog, 'u_bezelDepth');
 
         if (typeof window !== 'undefined') {
             window.addEventListener('pointermove', this.onPointerMove, { passive: true });
@@ -445,12 +489,10 @@ class LiquidGlassDigitEngine {
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
             gl.generateMipmap(gl.TEXTURE_2D);
         } catch {
-            // Cross-origin image tainted or not readable
             return null;
         }
 
         const aspect = img.naturalWidth / img.naturalHeight;
-        // Square container object-fit: cover mapping
         const coverX = aspect > 1 ? 1 / aspect : 1;
         const coverY = aspect < 1 ? aspect : 1;
         const entry = { tex, src: img.currentSrc, coverX, coverY };
@@ -477,7 +519,6 @@ class LiquidGlassDigitEngine {
 
     private renderAll() {
         const gl = this.gl;
-        // Support up to 3x Retina DPR so small 48px mobile avatars render natively at 144px+ without upscaling jaggies
         const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
         gl.useProgram(this.program);
@@ -507,7 +548,6 @@ class LiquidGlassDigitEngine {
                 canvas.height = targetH;
             }
 
-            // Compute subtle cursor-reactive light tilt relative to this card center
             let lx = 0;
             let ly = 0;
             if (this.hasPointer) {
@@ -516,6 +556,9 @@ class LiquidGlassDigitEngine {
                 lx = Math.max(-1, Math.min(1, (this.pointerX - cx) / 260));
                 ly = Math.max(-1, Math.min(1, (this.pointerY - cy) / 260));
             }
+
+            const sdfPerCssPx = SDF_SIZE / Math.max(layoutW, 1);
+            const bezelDepth = text.length > 1 ? 8.5 : 12.0;
 
             gl.viewport(0, 0, targetW, targetH);
             gl.clearColor(0, 0, 0, 0);
@@ -532,6 +575,8 @@ class LiquidGlassDigitEngine {
             gl.uniform2f(this.uPhotoCoverScale, photo.coverX, photo.coverY);
             gl.uniform2f(this.uLightDir, lx, ly);
             gl.uniform1f(this.uSpeaking, isSpeaking ? 1.0 : 0.0);
+            gl.uniform1f(this.uSdfPerCssPx, sdfPerCssPx);
+            gl.uniform1f(this.uBezelDepth, bezelDepth);
 
             gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -600,7 +645,6 @@ export const LiquidGlassDigit: React.FC<LiquidGlassDigitProps> = ({
 
     return (
         <div className="absolute inset-0 flex items-center justify-center z-30 pointer-events-none select-none">
-            {/* WebGL2 True Refracting Liquid Glass Numeral Canvas */}
             <canvas
                 ref={canvasRef}
                 aria-hidden="true"
@@ -610,13 +654,12 @@ export const LiquidGlassDigit: React.FC<LiquidGlassDigitProps> = ({
                 )}
             />
 
-            {/* Screen-reader accessible label + seamless fallback before WebGL2 paints or if unavailable */}
             <span className="sr-only">{text}</span>
             {!glReady && (
                 <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
                     <span
                         className={clsx(
-                            'absolute font-black tracking-tighter leading-none text-black/30 blur-[2px] translate-y-[1px]',
+                            'absolute font-black tracking-tighter leading-none text-black/25 blur-[2px] translate-y-[1px]',
                             isPortrait ? 'text-6xl' : 'text-5xl sm:text-6xl md:text-7xl lg:text-8xl'
                         )}
                     >
@@ -627,13 +670,13 @@ export const LiquidGlassDigit: React.FC<LiquidGlassDigitProps> = ({
                             'relative font-black tracking-tighter leading-none text-transparent bg-clip-text',
                             isPortrait ? 'text-6xl' : 'text-5xl sm:text-6xl md:text-7xl lg:text-8xl',
                             isSpeaking
-                                ? 'bg-gradient-to-b from-amber-100/90 via-amber-200/20 to-amber-500/10'
-                                : 'bg-gradient-to-b from-white/95 via-white/15 to-white/25'
+                                ? 'bg-gradient-to-b from-amber-100/80 via-amber-200/10 to-amber-500/10'
+                                : 'bg-gradient-to-b from-white/80 via-white/5 to-white/15'
                         )}
                         style={{
                             WebkitTextStroke: isSpeaking
-                                ? '1px rgba(253, 224, 71, 0.55)'
-                                : '1px rgba(255, 255, 255, 0.55)',
+                                ? '1px rgba(253, 224, 71, 0.5)'
+                                : '1px rgba(255, 255, 255, 0.45)',
                         }}
                     >
                         {text}
